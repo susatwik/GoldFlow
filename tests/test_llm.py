@@ -97,7 +97,9 @@ def test_empty_model_env_falls_back_to_default(client,monkeypatch):
     monkeypatch.setenv("GROQ_MODEL","")
     monkeypatch.setattr(llm,"urlopen",lambda req,**k:(assert_model(req),response("GOLD_INFO"))[1])
     def assert_model(req):
-        assert json.loads(req.data)["model"]==llm.MODEL_DEFAULT
+        body=json.loads(req.data)
+        assert body["model"]==llm.MODEL_DEFAULT=="openai/gpt-oss-20b"
+        assert body["max_completion_tokens"]==256 and body["reasoning_effort"]=="low"
     result=query(client).json()
     assert result["routing"]["model"]==llm.MODEL_DEFAULT
 
@@ -162,3 +164,16 @@ def test_provider_wait_does_not_hold_write_lock(client,monkeypatch):
         finally:
             release.set()
         assert pending.result(timeout=3).json()["routing"]["source"]=="groq"
+
+
+def test_default_reasoning_model_rejects_empty_or_injected_final_content(client,monkeypatch):
+    monkeypatch.delenv("GROQ_MODEL")
+    def send(req,**kwargs):
+        body=json.loads(req.data)
+        assert body["max_completion_tokens"]==256
+        assert body["reasoning_effort"]=="low"
+        return io.BytesIO(json.dumps({"choices":[{"message":{"content":"","reasoning":"GOLD_INFO"}}]}).encode())
+    monkeypatch.setattr(llm,"urlopen",send)
+    result=query(client).json()
+    assert result["routing"]["status"]=="invalid_response"
+    assert ledger(client)==[]

@@ -1,0 +1,12 @@
+GoldFlow authenticated integration verification (synthetic user)
+Provider configured: True model: openai/gpt-oss-20b
+Prompt: What are the trade-offs of holding bullion?
+Assistant: Gold prices fluctuate; digital gold can have spreads, fees, custody and liquidity risks. Compare those risks with your goals and other products. No personalized recommendation or real payment is provided.
+Routing: {"attempts": 1, "category": "GOLD_INFO", "latency_ms": 3844, "model": "openai/gpt-oss-20b", "provider": "groq", "source": "groq", "status": "ok"}
+Same-key replay: identical response; ledger rows: 0
+One-time: 333.33 0.0513 g; same ledger ID on replay: 46d35600faad4ed9b31b30811c45f94d
+SIP: 691f446609cc4466bb0e566199098443 start: 2026-12-29
+Three installments: [('2026-12-29', '100.00', '0.0154'), ('2026-12-30', '100.00', '0.0154'), ('2026-12-31', '100.00', '0.0154')]
+Final ledger: 4 rows; INR 633.33 gold 0.0975 g
+Audit llm_fallback: {"attempts": 1, "category": "GOLD_INFO", "latency_ms": 3844, "model": "openai/gpt-oss-20b", "provider": "groq", "source": "groq", "status": "ok"}
+PASS: live Groq classification, deterministic purchase, 3 installments, replay, audit correlation.

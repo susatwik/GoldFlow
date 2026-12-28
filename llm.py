@@ -5,7 +5,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-MODEL_DEFAULT = "llama-3.3-70b-versatile"
+MODEL_DEFAULT = "openai/gpt-oss-20b"
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 DEMO_PROMPT = "What are the trade-offs of holding bullion?"
 USER_AGENT = "GoldFlow/1.0 (+https://github.com/susatwik/GoldFlow)"
@@ -50,10 +50,14 @@ def classify(message: str) -> dict:
         return {"source": "local", "status": "not_configured", "fallback_reason": "missing_api_key"}
     model = _configured_model()
     meta = {"source": "local", "provider": "groq", "model": model}
+    # GPT-OSS consumes completion tokens on reasoning as well as final text.
+    # A 12-token cap can produce an empty answer despite HTTP 200.
+    model_options = ({"max_completion_tokens": 256, "reasoning_effort": "low"}
+                     if model.startswith("openai/gpt-oss-") else {"max_completion_tokens": 12})
     payload = json.dumps({
         "model": model,
         "temperature": 0,
-        "max_completion_tokens": 12,
+        **model_options,
         "messages": [
             {"role": "system", "content": (
                 "Classify the user text as GOLD_INFO if it asks educational questions "

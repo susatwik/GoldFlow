@@ -1,0 +1,7 @@
+2026-12-28 — authenticated model discovery, credential omitted
+GET /openai/v1/models: HTTP 200.
+Previous default llama-3.3-70b-versatile absent; openai/gpt-oss-20b present.
+Initial GPT-OSS classification with max_completion_tokens=12: invalid final label.
+After using reasoning_effort=low and max_completion_tokens=256:
+HTTP 200, finish_reason=stop, classification=GOLD_INFO, completion_tokens=21.
+Integrated app result: see groq_authenticated_live.txt.
