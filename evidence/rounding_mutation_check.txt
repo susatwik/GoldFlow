@@ -1,0 +1,107 @@
+Intentional rounding defect check (ROUND_HALF_UP -> ROUND_FLOOR in units_for)
+EXIT_CODE=1
+
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+____________________ test_overview_exact_totals_and_audit _____________________
+
+client = <starlette.testclient.TestClient object at 0x000001DAAFA51FD0>
+
+    def test_overview_exact_totals_and_audit(client):
+        u='overview-demo'
+        quote=ask(client,u,'Buy gold worth 333.33 rupees','q').json()
+        confirm=ask(client,u,'confirm '+quote['intent_id'],'c').json()
+        assert confirm==ask(client,u,'confirm '+quote['intent_id'],'c').json()
+        start=today()+timedelta(days=1)
+        plan=ask(client,u,f'Start a SIP of Rs 100 daily from {start}','sq').json()
+        assert plan['type']=='confirmation_required'
+        confirmed=ask(client,u,'confirm '+plan['intent_id'],'sc').json()
+        sid=confirmed['result']['sip_id']
+        run=post(client,u,'demo/run-due',{'as_of':str(start+timedelta(days=2))},'run').json()
+        assert len(run['installments'])==3
+        assert post(client,u,'demo/run-due',{'as_of':str(start+timedelta(days=2))},'run2').json()['installments']==[]
+        result=client.get(f'/users/{u}/overview').json()
+>       assert result['total_inr']=='633.33' and result['total_gold_grams']=='0.0975'
+E       AssertionError: assert ('633.33' == '633.33'
+E         
+E           633.33 and '0.0971' == '0.0975'
+E         
+E         - 0.0975
+E         ?      ^
+E         + 0.0971
+E         ?      ^)
+
+tests\test_dashboard.py:54: AssertionError
+_____________________________ test_exact_rounding _____________________________
+
+client = <starlette.testclient.TestClient object at 0x000001DAAFA62350>
+
+    def test_exact_rounding(client):
+>       assert units_for(293,650000)==5 # HALF_UP vs truncation
+E       assert 4 == 5
+E        +  where 4 = units_for(293, 650000)
+
+tests\test_flow.py:25: AssertionError
+____________ test_network_failure_still_allows_purchase[failure0] _____________
+
+client = <starlette.testclient.TestClient object at 0x000001DAAFA61D10>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001DAAFB32690>
+failure = URLError('private URL')
+
+    @pytest.mark.parametrize("failure",[URLError("private URL"),TimeoutError("private timeout")])
+    def test_network_failure_still_allows_purchase(client,monkeypatch,failure):
+        def fail(*args,**kwargs):
+            raise failure
+        monkeypatch.setattr(llm,"urlopen",fail)
+        r=query(client).json()
+        assert r["routing"]["status"]=="unavailable" and not ledger(client)
+        intent=query(client,"Buy gold worth 333.33","buy").json()
+        assert intent["type"]=="confirmation_required"
+        confirmed=query(client,"confirm "+intent["intent_id"],"confirm").json()
+>       assert confirmed["result"]["gold_grams"]=="0.0513" and len(ledger(client))==1
+E       AssertionError: assert ('0.0512' == '0.0513'
+E         
+E         - 0.0513
+E         ?      ^
+E         + 0.0512
+E         ?      ^)
+
+tests\test_llm.py:114: AssertionError
+____________ test_network_failure_still_allows_purchase[failure1] _____________
+
+client = <starlette.testclient.TestClient object at 0x000001DAAE9A4050>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001DAAFBFC5A0>
+failure = TimeoutError('private timeout')
+
+    @pytest.mark.parametrize("failure",[URLError("private URL"),TimeoutError("private timeout")])
+    def test_network_failure_still_allows_purchase(client,monkeypatch,failure):
+        def fail(*args,**kwargs):
+            raise failure
+        monkeypatch.setattr(llm,"urlopen",fail)
+        r=query(client).json()
+        assert r["routing"]["status"]=="unavailable" and not ledger(client)
+        intent=query(client,"Buy gold worth 333.33","buy").json()
+        assert intent["type"]=="confirmation_required"
+        confirmed=query(client,"confirm "+intent["intent_id"],"confirm").json()
+>       assert confirmed["result"]["gold_grams"]=="0.0513" and len(ledger(client))==1
+E       AssertionError: assert ('0.0512' == '0.0513'
+E         
+E         - 0.0513
+E         ?      ^
+E         + 0.0512
+E         ?      ^)
+
+tests\test_llm.py:114: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:37
+  C:\Users\Admin\Downloads\GlodFlow\.venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_dashboard.py::test_overview_exact_totals_and_audit - Assert...
+FAILED tests/test_flow.py::test_exact_rounding - assert 4 == 5
+FAILED tests/test_llm.py::test_network_failure_still_allows_purchase[failure0]
+FAILED tests/test_llm.py::test_network_failure_still_allows_purchase[failure1]
+4 failed, 104 deselected, 1 warning in 1.68s
+

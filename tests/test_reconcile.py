@@ -25,3 +25,17 @@ def test_clean_log_has_no_anomalies():
     conf={'user_id':'u','operation_id':'op','event_id':'e1','kind':'confirmation','amount_inr':'12.34'}
     tx={'user_id':'u','operation_id':'op','event_id':'e2','kind':'charge','amount_inr':'12.34','transaction_id':'tx1'}
     assert reconcile([conf,tx])['anomaly_count']==0
+
+
+def test_conflicting_event_and_reused_transaction_and_invalid_record():
+    records=[
+        {'user_id':'u','operation_id':'op1','event_id':'e1','kind':'confirmation','amount_inr':'100.00'},
+        {'user_id':'u','operation_id':'op1','event_id':'e2','kind':'confirmation','amount_inr':'200.00'},
+        {'user_id':'u','operation_id':'op1','event_id':'e1','kind':'confirmation','amount_inr':'999.00'},
+        {'user_id':'u','operation_id':'op1','event_id':'e3','kind':'charge','amount_inr':'100.00','transaction_id':'tx-shared'},
+        {'user_id':'u','operation_id':'op2','event_id':'e4','kind':'charge','amount_inr':'100.00','transaction_id':'tx-shared'},
+        {'user_id':'u','operation_id':'op1','event_id':'e5','kind':'charge','amount_inr':'150.00','transaction_id':'tx-shared'},
+        {'user_id':'u','operation_id':'op1','event_id':'e6','kind':'charge','amount_inr':'10.0'},
+    ]
+    types={a['type'] for a in reconcile(records)['anomalies']}
+    assert {'conflicting_confirmation_amounts','conflicting_event_id','transaction_reused_across_operations','conflicting_transaction_log','invalid_record','missing_confirmation'}<=types

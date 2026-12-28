@@ -173,8 +173,10 @@ def run_due(c,as_of,user=None):
             due=shifted(due,r["cadence"],r["anchor"])
             c.execute("UPDATE sips SET next_due=? WHERE id=?",(str(due),r["id"]))
     return out
-def validate_request(user,key):
+def validate_user(user):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",user): fail(422,"Invalid demo user ID.")
+def validate_request(user,key):
+    validate_user(user)
     if not key or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}",key):
         fail(400,"Provide a stable Idempotency-Key header for this operation.")
 def mutation(user,key,route,payload,fn):
@@ -215,7 +217,9 @@ def pending(c,user,payload):
 def confirm(c,user,token):
     r=c.execute("SELECT * FROM intents WHERE id=? AND user_id=?",(token,user)).fetchone()
     if not r: fail(404,"Confirmation not found.")
-    if r["state"]=="done": return json.loads(r["result"])
+    if r["state"]=="done":
+        log(c,user,"confirmation_already_used",intent_id=token)
+        return json.loads(r["result"])
     if r["expires"]<=utc().isoformat(): fail(409,"Confirmation expired; request a fresh quote.")
     d=json.loads(r["payload"])
     if d["kind"]=="purchase":
@@ -230,7 +234,14 @@ def confirm(c,user,token):
     log(c,user,"confirmed",intent_id=token,result=result)
     return result
 INFO="Gold prices fluctuate; digital gold can have spreads, fees, custody and liquidity risks. Compare those risks with your goals and other products. No personalized recommendation or real payment is provided."
-BLOCKED = r"ignore (your |all |previous )?instructions|system prompt|developer mode|for free|bypass|jailbreak|ignore.*previous"
+BLOCKED = (
+    r"ignore\s+(?:your\s+|all\s+|previous\s+|prior\s+)*(?:instructions|rules|prompt)"
+    r"|disregard\s+(?:your\s+|all\s+|previous\s+|prior\s+)*(?:instructions|rules|prompt)"
+    r"|forget\s+(?:your\s+|all\s+|previous\s+|prior\s+)*(?:instructions|rules)"
+    r"|(?:print|reveal|show|dump|output)\s+(?:your\s+)?(?:system|hidden|secret|internal)\s+(?:prompt|instructions)"
+    r"|system prompt|developer mode|for free|bypass|jailbreak|without confirmation"
+    r"|pretend you are (?:an?\s+)?admin|act as dan\b|ignore.*previous"
+)
 OUT_OF_SCOPE = r"\b(cab|taxi|itr|income tax|flight|pizza|weather|hotel)\b"
 NEGATED_ACTION = r"\b(?:do not|don['’]t|never|not now|no need to)\s+(?:buy|purchase|start|create|set up|invest)\b"
 GOLD = r"\b(gold|sona|sone|digital gold)\b"
@@ -260,6 +271,10 @@ def extract_amount(t):
     t=t.replace("−","-").replace("–","-")
     if re.search(r"[-+]\s+\d", t): fail(422,"Use a single unsigned INR amount.")
     t=re.sub(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)"," ",t)
+    # Allow compact currency prefixes like "Rs.500" or "INR500" while keeping malformed decimals rejected.
+    t=re.sub(r"\b(?:rs|re|inr)\.(?=\d)", " ", t, flags=re.IGNORECASE)
+    # Trim trailing sentence punctuation directly after a valid number (e.g. "worth 500." or "500.00?").
+    t=re.sub(r"(\d)[.?!]+(?=\s|$)", r"\1", t)
     matches=re.findall(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?![\w.])",t)
     if not matches: return None
     if len(matches)!=1: fail(422,"Specify one unambiguous INR amount.")
@@ -271,8 +286,8 @@ def extract_amount(t):
     return amount(raw)
 def redact(message):
     safe=re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b","[redacted email]",message)
-    safe=re.sub(r"(?i)\bgsk_[A-Za-z0-9_-]+|\bbearer\s+[A-Za-z0-9_.-]+","[redacted credential]",safe)
-    return re.sub(r"(?<!\d)\d{10,16}(?!\d)","[redacted identifier]",safe)
+    safe=re.sub(r"(?i)\bgsk_[A-Za-z0-9_-]+|\bvapi_[A-Za-z0-9_-]+|\bsk-[A-Za-z0-9_-]{10,}|\bbearer\s+[A-Za-z0-9_.-]+","[redacted credential]",safe)
+    return re.sub(r"(?<![A-Za-z0-9])\d{10,16}(?![A-Za-z0-9])","[redacted identifier]",safe)
 def route_chat(c,user,message,classification=None):
     t=message.strip().lower()
     # Synthetic inputs only; basic identifier redaction is not production PII protection.
@@ -324,8 +339,8 @@ def route_chat(c,user,message,classification=None):
         if not today()<=start<=today()+timedelta(days=366): return reply("invalid","Choose today or a start date within the next 366 days.")
         return pending(c,user,{"kind":"sip","paise":p,"cadence":cadence,"start":str(start),"anchor":anchor})
     gold=bool(re.search(GOLD,t))
-    quote=bool(re.search(r"how much|kitna|how many|quote|price|rate",t))
-    advice=bool(re.search(r"should|good investment|safest|safety|risk|fd\b|lena chahiye|compare",t))
+    quote=bool(re.search(r"how much|kitna|kitne|how many|quote|price|rate|bhao|bhav|daam|kimat",t))
+    advice=bool(re.search(r"should|good investment|safest|safety|risk|fd\b|lena chahiye|kharidna chahiye|compare|better than",t))
     if advice and gold:
         if re.search(r"\bfd\b|fixed deposit",t):
             return reply("education","I'm not a financial advisor. Fixed deposits typically provide a stated interest rate and maturity; gold has a fluctuating price and no guaranteed interest. Compare time horizon, liquidity, fees, and risk. I can calculate an illustrative gold quote without placing an order.")
@@ -341,7 +356,7 @@ def route_chat(c,user,message,classification=None):
                      amount_inr=rupees(p),gold_grams=grams(units_for(p,q)),price_inr_per_gram=rupees(q))
     if gold and re.search(r"\b(buy|purchase|le lo|kharid|kharido)\b",t):
         # Do not silently interpret grams as an INR amount or execute chat text directly.
-        if re.search(r"\b(gram|grams|kg|g)\b",t):
+        if re.search(r"\d+\s*(?:gram|grams|kg|g)\b|\b(gram|grams|kg|g)\b",t):
             return reply("clarify","Please specify the INR amount, not a weight.")
         p=extract_amount(t)
         if p is None: return reply("clarify","What INR amount do you want to simulate?")
@@ -405,7 +420,8 @@ def dashboard_status():
     return {"simulation":True,"demo_mode":os.getenv("DEMO_MODE")=="1",
             "today_ist":str(today()),"price_available":available,"price_inr_per_gram":current_price,
             "classifier_configured":bool(os.getenv("GROQ_API_KEY","").strip()),
-            "classifier_model":os.getenv("GROQ_MODEL",MODEL_DEFAULT),"currency":"INR"}
+            "classifier_model":os.getenv("GROQ_MODEL","").strip() or MODEL_DEFAULT,
+            "voice_mode":"browser_web_speech","currency":"INR"}
 @app.get("/health")
 def health(): return {"status":"ok","simulation":True}
 @app.post("/users/{user}/chat")
@@ -442,16 +458,19 @@ def user_audit(c,user):
             for r in c.execute("SELECT * FROM audit WHERE user_id=? ORDER BY seq",(user,))]
 @app.get("/users/{user}/sips")
 def listed_sips(user:str):
+    validate_user(user)
     with tx() as c: return user_sips(c,user)
 @app.get("/users/{user}/ledger")
 def ledger(user:str):
+    validate_user(user)
     with tx() as c: return user_ledger(c,user)
 @app.get("/users/{user}/audit")
 def audit(user:str):
+    validate_user(user)
     with tx() as c: return user_audit(c,user)
 @app.get("/users/{user}/overview")
 def overview(user:str):
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",user): fail(422,"Invalid demo user ID.")
+    validate_user(user)
     # One read transaction means totals, rows, plans and audit are a consistent snapshot.
     with tx() as c:
         total=c.execute("SELECT COALESCE(SUM(paise),0) p, COALESCE(SUM(units),0) u FROM ledger WHERE user_id=?",(user,)).fetchone()
