@@ -88,3 +88,12 @@ def test_future_sip_rejected_early(client):
     r=ask(client,'alice',f'SIP of Rs 100 daily from {today()+timedelta(days=367)}','far').json()
     assert r['type']=='invalid'
     assert client.get('/users/alice/sips').json()==[]
+
+
+def test_voice_ui_uses_shared_chat_and_exposes_no_secrets(client):
+    html=client.get('/').text
+    js=client.get('/static/app.js').text
+    assert 'id="mic-btn"' in html and 'id="voice-preview"' in html and 'id="voice-send"' in html
+    assert 'gsk_' not in html+js and 'vapi_' not in html+js
+    status=client.get('/dashboard/status').json()
+    assert status['voice_mode']=='browser_web_speech'
