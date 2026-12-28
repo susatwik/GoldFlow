@@ -1,17 +1,17 @@
 """Original assessment sandbox. No real payments or live investment advice."""
 from __future__ import annotations
-import calendar, hashlib, json, os, re, sqlite3, uuid
+import calendar, hashlib, hmac, json, os, re, sqlite3, uuid
 from contextlib import contextmanager, asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from threading import Event, Thread
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, HTTPException, Header
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Header, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from reconcile import reconcile
-from llm import classify, MODEL_DEFAULT
+from llm import classify, educational_answer, local_advisory, MODEL_DEFAULT
 from pydantic import BaseModel, Field, StrictStr, StrictBool
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -54,11 +54,11 @@ def init():
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
 @contextmanager
-def tx():
+def tx(write=True):
     c=sqlite3.connect(dbpath(),timeout=10)
     c.row_factory=sqlite3.Row
     try:
-        c.execute("BEGIN IMMEDIATE")
+        c.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         yield c
         c.commit()
     except BaseException:
@@ -174,10 +174,10 @@ def run_due(c,as_of,user=None):
             c.execute("UPDATE sips SET next_due=? WHERE id=?",(str(due),r["id"]))
     return out
 def validate_user(user):
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",user): fail(422,"Invalid demo user ID.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",user) or redact(user)!=user: fail(422,"Invalid demo user ID.")
 def validate_request(user,key):
     validate_user(user)
-    if not key or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}",key):
+    if not key or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}",key) or redact(key)!=key:
         fail(400,"Provide a stable Idempotency-Key header for this operation.")
 def mutation(user,key,route,payload,fn):
     validate_request(user,key)
@@ -251,6 +251,10 @@ SIP_WORDS = ("sip", "recurring", "instalment", "installment")
 def needs_classifier(message):
     """Only fall through on unknown language; do not send money/action routes to Groq."""
     t=message.strip().lower()
+    if re.search(GOLD,t) and re.search(r"\b(why|what is|explain|how does|tell me about|benefits|charges|fees|custody)\b",t):
+        if not (re.search(BLOCKED,t) or re.search(OUT_OF_SCOPE,t) or re.search(NEGATED_ACTION,t)
+                or any(word in t for word in SIP_WORDS) or re.search(r"\b(buy|purchase|invest|confirm|price|quote|rate|kharid)\b|\d",t)):
+            return True
     return not (
         re.search(BLOCKED,t) or re.fullmatch(CONFIRM,t) or re.search(OUT_OF_SCOPE,t)
         or re.search(NEGATED_ACTION,t) or any(word in t for word in SIP_WORDS)
@@ -311,7 +315,10 @@ def route_chat(c,user,message,classification=None):
         ctl=re.search(r"\b(pause|cancel|resume)\b",t)
         if ctl:
             ids=c.execute("SELECT id FROM sips WHERE user_id=? AND status!='cancelled'",(user,)).fetchall()
-            explicit=next((r["id"] for r in ids if r["id"] in t),None)
+            supplied=re.findall(r"\b[a-f0-9]{32}\b",t)
+            explicit=next((r["id"] for r in ids if r["id"] in supplied),None)
+            if supplied and (len(supplied)!=1 or not explicit):
+                return reply("clarify","That SIP is not available for this user. No change was made.")
             if not explicit and len(ids)!=1:
                 return reply("clarify","Specify the SIP ID; use the SIP list endpoint.",sip_ids=[r["id"] for r in ids])
             return pending(c,user,{"kind":"sip_action","sip_id":explicit or ids[0]["id"],"action":ctl.group(1)})
@@ -364,13 +371,22 @@ def route_chat(c,user,message,classification=None):
         return pending(c,user,{"kind":"purchase","paise":p,"amount_inr":rupees(p),
                              "quote_price_paise":q,"price_inr_per_gram":rupees(q),
                              "gold_grams":grams(units_for(p,q)),"simulation":True})
-    if gold: return reply("education",INFO+" I can calculate a demo quote if you specify an INR amount.")
+    if gold:
+        if classification:
+            log(c,user,"llm_fallback",**classification)
+            if classification.get("source")=="groq" and classification.get("category")=="GOLD_INFO":
+                return reply("education",educational_answer(classification),routing=classification)
+            return reply("education",local_advisory(message) or INFO,routing=classification)
+        return reply("education",INFO+" I can calculate a demo quote if you specify an INR amount.")
     if re.search(r"\binvest\b",t):
         return reply("clarify","Which asset or information do you want? No purchase has been created.")
     routing=classification or {"source":"local","status":"not_configured"}
     log(c,user,"llm_fallback",**routing)
     if routing.get("source")=="groq" and routing.get("category")=="GOLD_INFO":
-        return reply("education",INFO,routing=routing)
+        return reply("education",educational_answer(routing),routing=routing)
+    if routing["status"]!="ok" and routing["status"]!="invalid_response":
+        fallback=local_advisory(message)
+        if fallback: return reply("education",fallback,routing=routing)
     if routing["status"] not in ("ok","not_configured"):
         return reply("clarify","The language classifier is unavailable. Try a question that explicitly mentions gold, or ask for a quote. No action was created.",routing=routing)
     return reply("out_of_scope","I support educational gold questions, demo quotes, purchases and SIPs.",routing=routing)
@@ -387,6 +403,7 @@ class SIP(BaseModel):
     anchor_day: int|None=Field(default=None,ge=1,le=31)
 class Change(BaseModel):
     action: str
+    confirmed: StrictBool=False
 class DemoDate(BaseModel):
     as_of: date
 @asynccontextmanager
@@ -406,6 +423,22 @@ async def lifespan(_):
     yield
     done.set();thread.join(3)
 app=FastAPI(title="GoldFlow Assessment Sandbox",lifespan=lifespan)
+
+@app.middleware("http")
+async def optional_user_capability(request: Request, call_next):
+    # Loopback demo has no account registration; an operator can require per-user
+    # signed capabilities for API integrations without introducing an auth service.
+    secret=os.getenv("GOLDFLOW_API_SECRET","")
+    match=re.match(r"^/users/([A-Za-z0-9_-]{1,80})(?:/|$)",request.url.path)
+    if secret and match:
+        if len(secret)<32:
+            return JSONResponse({"detail":"Sandbox API guard is misconfigured."},status_code=503)
+        expected=hmac.new(secret.encode(),match.group(1).encode(),hashlib.sha256).hexdigest()
+        supplied=request.headers.get("X-GoldFlow-User-Token","")
+        if not hmac.compare_digest(expected.encode(),supplied.encode()):
+            return JSONResponse({"detail":"Valid user-scoped capability required."},status_code=401)
+    return await call_next(request)
+
 DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
 app.mount("/static", StaticFiles(directory=DASHBOARD_DIR), name="dashboard-static")
 @app.get("/", include_in_schema=False)
@@ -444,8 +477,11 @@ def new_sip(user:str,body:SIP,idempotency_key:str|None=Header(None)):
     return mutation(user,idempotency_key,"sip",body.model_dump(mode="json"),execute)
 @app.post("/users/{user}/sips/{sid}/status")
 def sip_status(user:str,sid:str,body:Change,idempotency_key:str|None=Header(None)):
-    return mutation(user,idempotency_key,"sip_status:"+sid,body.model_dump(),
-                    lambda c:change_sip(c,user,sid,body.action))
+    if not re.fullmatch(r"[a-f0-9]{32}",sid): fail(404,"SIP not found.")
+    def execute(c):
+        if not body.confirmed: fail(400,"Explicit confirmation required.")
+        return change_sip(c,user,sid,body.action)
+    return mutation(user,idempotency_key,"sip_status:"+sid,body.model_dump(),execute)
 def user_sips(c,user):
     return [public_sip(r) for r in c.execute("SELECT * FROM sips WHERE user_id=? ORDER BY id",(user,))]
 def user_ledger(c,user):
@@ -459,20 +495,20 @@ def user_audit(c,user):
 @app.get("/users/{user}/sips")
 def listed_sips(user:str):
     validate_user(user)
-    with tx() as c: return user_sips(c,user)
+    with tx(write=False) as c: return user_sips(c,user)
 @app.get("/users/{user}/ledger")
 def ledger(user:str):
     validate_user(user)
-    with tx() as c: return user_ledger(c,user)
+    with tx(write=False) as c: return user_ledger(c,user)
 @app.get("/users/{user}/audit")
 def audit(user:str):
     validate_user(user)
-    with tx() as c: return user_audit(c,user)
+    with tx(write=False) as c: return user_audit(c,user)
 @app.get("/users/{user}/overview")
 def overview(user:str):
     validate_user(user)
     # One read transaction means totals, rows, plans and audit are a consistent snapshot.
-    with tx() as c:
+    with tx(write=False) as c:
         total=c.execute("SELECT COALESCE(SUM(paise),0) p, COALESCE(SUM(units),0) u FROM ledger WHERE user_id=?",(user,)).fetchone()
         rows=user_ledger(c,user); plans=user_sips(c,user); events=user_audit(c,user)
         return {"user":user,"simulation":True,"total_inr":rupees(total["p"]),"total_gold_grams":grams(total["u"]),

@@ -38,7 +38,7 @@ For the manual walkthrough, see [Demo steps](docs/DEMO.md).
 ## Design
 
 - **FastAPI + SQLite**: one service, a durable ledger, and no external infrastructure for the core workflow.
-- **Conversation**: explicit classification and deterministic responses cover gold education, amount/price requests, purchases, SIPs, ambiguous requests, and out-of-domain text. Unknown wording falls back to an optional Groq classifier (`openai/gpt-oss-20b`, with low reasoning effort and a 256-token completion budget, explicit `User-Agent` header to avoid Cloudflare Error 1010, bounded retry on transient 429/5xx/network errors). It returns only `GOLD_INFO` or `OTHER`, outside the SQLite write lock. It cannot choose amounts, create payment intents, or authorize mutations. Provider, model, status, latency, attempt count, and sanitized fallback reason appear in the assistant and audit trail.
+- **Conversation**: explicit classification and deterministic responses cover gold education, amount/price requests, purchases, SIPs, ambiguous requests, and out-of-domain text. Unknown wording falls back to an optional Groq classifier (`openai/gpt-oss-20b`, with low reasoning effort and a 256-token completion budget, explicit `User-Agent` header to avoid Cloudflare Error 1010, bounded retry on transient 429/5xx/network errors). It returns a strict category/topic/language schema; vetted localized educational text is selected outside transaction authorization. Provider calls happen outside the SQLite write lock. It cannot choose amounts, create payment intents, or authorize mutations. Provider, model, status, latency, attempt count, and sanitized fallback reason appear in the assistant and audit trail.
 - **Voice input (optional bonus)**: the Assistant page adds browser Web Speech API microphone input (`en-IN` and `hi-IN`) with an editable transcript preview before sending, plus an optional read-aloud toggle (`speechSynthesis`). Transcripts route through the same `/users/{user}/chat` endpoint and explicit confirmation flow; no API key is needed or exposed in frontend code. Text input remains the fallback when voice is unsupported or denied.
 - **Precision**: INR stored as integer paise; gold as integer units of 0.0001 g. Decimal ROUND_HALF_UP at conversion, fixed-format strings at API boundaries. ₹10 is the sandbox minimum; ₹100,000 is its maximum. A ₹10 SIP minimum is a sandbox assumption.
 - **Confirmation and retries**: chat order proposals expire after 15 minutes. Each mutation has a user-scoped idempotency key and request fingerprint. Confirmation and its ledger effect commit together. A retry returns the saved result; a new operation requires a new key.
@@ -99,17 +99,36 @@ $env:GROQ_API_KEY = [System.Net.NetworkCredential]::new("", (Read-Host "Groq key
 .\start_goldflow.cmd
 ```
 
-In a second terminal after boot, ask the dashboard assistant **“What are the trade-offs of holding bullion?”**. This wording bypasses the local gold keyword rules and triggers the Groq fallback. A successful response shows `Groq classification · GOLD_INFO` and an `llm_fallback` audit event; provider failure shows a local clarification and its safe status. No order is placed either way. `python -m llm` is a separate live diagnostic that exits nonzero if the expected classification is not returned. Core deterministic routes work without a key.
+In a second terminal after boot, ask the dashboard assistant **“What are the trade-offs of holding bullion?”**. This wording bypasses the local gold keyword rules and triggers the Groq fallback. A successful response shows `Groq classification · GOLD_INFO` and an `llm_fallback` audit event; provider failure shows vetted local education (when the gold topic is recognized) or a clarification, with safe status. No order is placed either way. `python -m llm` is a separate live diagnostic that exits nonzero if the expected structured classification is not returned. Core deterministic routes work without a key.
 
 Do not show the key, environment variables or .env file in a recording. Use a fresh key locally; do not commit it.
 
 ## Verification evidence
 
-The updated backend passed **110 pytest tests** (including Groq contract, retry, Cloudflare 1010 sanitization, confirmation expiry, SIP resume/concurrency, generalization, reconciliation, and voice-UI checks) and the localhost HTTP verifier (**₹633.33 and 0.0975 g across 4 ledger rows**, matching audit IDs). Introducing an intentional `ROUND_HALF_UP` → `ROUND_FLOOR` defect caused 4 rounding tests to fail (`evidence/rounding_mutation_check.txt`). An unauthenticated probe against `api.groq.com` proved the prior HTTP 403 was Cloudflare Error 1010 rejecting Python `urllib`'s default `User-Agent`; adding `GoldFlow/1.0` reached Groq's endpoint and returned JSON HTTP 401 `invalid_api_key` (`evidence/groq_edge_probe.txt`). Authenticated model discovery returned HTTP 200 and showed that the old Llama default was no longer listed. The replacement GPT-OSS model initially returned no valid final label with a 12-token budget; setting low reasoning effort and 256 completion tokens produced `GOLD_INFO`. The live app then recorded a Groq result in 3,844 ms with one attempt, zero ledger rows before purchase approval, a same-key replay, a simulated purchase and three SIP installments; see [authenticated integration evidence](evidence/groq_authenticated_live.txt). Keys are not stored in the repository. Docker has not been run locally. Prior Chromium checks covered the purchase/SIP lifecycle, seven lab stages, reconciliation, and 30 responsive screen checks across five widths. The exact outputs are under [evidence](evidence/). GitHub Actions runs the unit suite and live verifier.
+- [Final regression suite](evidence/pytest.txt): 114 passing, no failures, skips or warnings.
+- [HTTP reference flow](evidence/http_verifier.txt): ₹633.33, 0.0975 g, four ledger rows; no duplicate charges; audit IDs match.
+- [Live Groq multilingual trace](evidence/groq_authenticated_live.txt): three real authenticated English/Hindi/Hinglish requests, each one attempt; repeat keys return stored results, no financial effects.
+- [Dependency audit](evidence/dependency_audit.txt): security-patched compatible pins; no known vulnerabilities in the fresh resolved environment at audit time. Starlette's test client now uses httpx2, removing the previous deprecation warning.
+- [Rounding mutation](evidence/rounding_mutation_check.txt): intentional truncation caused four failures; correct rounding restored.
+- [Browser evidence](evidence/browser_verification.json) and [CI](https://github.com/susatwik/GoldFlow/actions): previous full Chromium run, current workflow runs Docker Compose build/start, health, tests, verifier, restart, browser and cleanup. See latest CI logs for the actual outcome.
+- [Reconciliation sample](evidence/reconciliation_output.json) and [Groq edge/model discovery](evidence/groq_edge_probe.txt).
+
+## Security boundary and limitations
+
+This is a **loopback-only synthetic sandbox**, not a payment platform. No actual gold purchases, payments, KYC or live market prices. User paths and all data queries are scoped to a synthetic ID; the default dashboard trusts the local operator. Do not expose the default server to the network. SQLite serializes writers; provider calls occur outside the write lock. Concurrent duplicate requests may make redundant provider requests but cannot duplicate ledger writes. Redaction is not sufficient for real PII.
+
+For an API-only integration, optionally set `GOLDFLOW_API_SECRET` to a random secret at least 32 characters long. The server then requires an HMAC-SHA256 capability per user on every user route; missing or mismatched capabilities return 401. Generate a token for the intended synthetic user with the secret in your local environment:
+
+```sh
+python -c 'import os,hmac,hashlib; print(hmac.new(os.environ["GOLDFLOW_API_SECRET"].encode(),b"demo",hashlib.sha256).hexdigest())'
+```
+
+Pass the resulting token as `X-GoldFlow-User-Token` (keep it private). Leave the secret unset for the local dashboard/verification lab. This optional guard is not identity registration, session revocation or production authorization. Direct API purchase, SIP creation, and status changes require explicit `confirmed: true`; chat uses expiring one-time intents.
+
+The limited Groq topic/language schema deliberately renders vetted educational statements, not unrestricted generation or personalized recommendations. Local responses remain available on provider outages. Actual model availability can change. Voice is a browser-dependent optional feature; hardware microphone and speech accuracy are unverified. No production load or all-browser certification.
 
 - [Decision log](docs/DECISIONS.md)
-- [AI use and an observed correction](docs/AI_DISCLOSURE.md)
-- [Known limitations](docs/LIMITATIONS.md)
+- [AI use and observed corrections](docs/AI_DISCLOSURE.md)
 - [Demo commands](docs/DEMO.md)
 
 The real app purchase teardown, referral feedback, personal walkthrough recording and CV are submitted separately. This repository contains the technical sandbox, not evidence of a real purchase.

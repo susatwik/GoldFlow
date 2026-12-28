@@ -1,12 +1,7 @@
-GoldFlow authenticated integration verification (synthetic user)
-Provider configured: True model: openai/gpt-oss-20b
-Prompt: What are the trade-offs of holding bullion?
-Assistant: Gold prices fluctuate; digital gold can have spreads, fees, custody and liquidity risks. Compare those risks with your goals and other products. No personalized recommendation or real payment is provided.
-Routing: {"attempts": 1, "category": "GOLD_INFO", "latency_ms": 3844, "model": "openai/gpt-oss-20b", "provider": "groq", "source": "groq", "status": "ok"}
-Same-key replay: identical response; ledger rows: 0
-One-time: 333.33 0.0513 g; same ledger ID on replay: 46d35600faad4ed9b31b30811c45f94d
-SIP: 691f446609cc4466bb0e566199098443 start: 2026-12-29
-Three installments: [('2026-12-29', '100.00', '0.0154'), ('2026-12-30', '100.00', '0.0154'), ('2026-12-31', '100.00', '0.0154')]
-Final ledger: 4 rows; INR 633.33 gold 0.0975 g
-Audit llm_fallback: {"attempts": 1, "category": "GOLD_INFO", "latency_ms": 3844, "model": "openai/gpt-oss-20b", "provider": "groq", "source": "groq", "status": "ok"}
-PASS: live Groq classification, deterministic purchase, 3 installments, replay, audit correlation.
+Authenticated Groq structured educational response verification (synthetic user)
+{"prompt": "What are the trade-offs of holding bullion?", "response": {"type": "education", "message": "Gold is a market-priced asset with fluctuating value. Digital ownership can involve spreads, fees and custody risk. No live price or purchase is provided here.", "routing": {"source": "groq", "provider": "groq", "model": "openai/gpt-oss-20b", "latency_ms": 3676, "attempts": 1, "status": "ok", "category": "GOLD_INFO", "topic": "general", "language": "en"}}}
+{"prompt": "सोने में निवेश के क्या जोखिम हैं?", "response": {"type": "education", "message": "सोने की कीमत बदलती रहती है और उस पर ब्याज नहीं मिलता। जोखिम, नकदी में बदलने की सुविधा और रखरखाव की लागत समझें; लाभ की गारंटी नहीं है।", "routing": {"source": "groq", "provider": "groq", "model": "openai/gpt-oss-20b", "latency_ms": 3174, "attempts": 1, "status": "ok", "category": "GOLD_INFO", "topic": "risk", "language": "hi"}}}
+{"prompt": "Sone mein custody aur fees ka kya matlab hai?", "response": {"type": "education", "message": "Digital gold mein buy/sell spread, fees, custody terms aur redemption limits ho sakti hain. Provider ki terms check karein.", "routing": {"source": "groq", "provider": "groq", "model": "openai/gpt-oss-20b", "latency_ms": 3528, "attempts": 1, "status": "ok", "category": "GOLD_INFO", "topic": "fees", "language": "hinglish"}}}
+Ledger: []
+Audit provider calls recorded: 3 replays: 3
+PASS: English, Hindi, Hinglish; exact same-key replay; no ledger or plan mutations.

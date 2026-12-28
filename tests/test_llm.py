@@ -23,6 +23,8 @@ def client(tmp_path,monkeypatch):
 def query(c,message=llm.DEMO_PROMPT,key="ask"):
     return c.post("/users/llm-demo/chat",json={"message":message},headers={"Idempotency-Key":key})
 def response(label):
+    if label in ("GOLD_INFO", "OTHER"):
+        label=json.dumps({"category":label,"topic":"risk" if label=="GOLD_INFO" else "general","language":"en"})
     return io.BytesIO(json.dumps({"choices":[{"message":{"content":label}}]}).encode())
 def ledger(c):
     return c.get("/users/llm-demo/ledger").json()
@@ -37,7 +39,7 @@ def test_real_request_contract_and_audit(client,monkeypatch):
         assert request.get_header("Accept")=="application/json"
         body=json.loads(request.data)
         assert body["model"]=="test-model"
-        assert body["max_completion_tokens"]==12
+        assert body["max_completion_tokens"]==96
         return response("GOLD_INFO")
     monkeypatch.setattr(llm,"urlopen",send)
     first=query(client).json()
@@ -63,7 +65,7 @@ def test_http_failure_is_safe(client,monkeypatch,status,expected,expected_calls)
     monkeypatch.setattr(llm,"urlopen",fail)
     result=query(client).json()
     assert len(calls)==expected_calls
-    assert result["type"]=="clarify" and result["routing"]["status"]==expected
+    assert result["type"]=="education" and result["routing"]["status"]==expected
     assert result["routing"]["attempts"]==expected_calls
     assert isinstance(result["routing"]["latency_ms"],int)
     assert result["routing"]["fallback_reason"]==f"http_{status}"
@@ -176,4 +178,18 @@ def test_default_reasoning_model_rejects_empty_or_injected_final_content(client,
     monkeypatch.setattr(llm,"urlopen",send)
     result=query(client).json()
     assert result["routing"]["status"]=="invalid_response"
+    assert ledger(client)==[]
+
+
+def test_contextual_multilingual_response_is_vetted_and_nontransactional(client,monkeypatch):
+    for i,lang in enumerate(("en","hi","hinglish")):
+        payload=json.dumps({"category":"GOLD_INFO","topic":"fees","language":"hi" if lang=="hinglish" else lang})
+        monkeypatch.setattr(llm,"urlopen",lambda *a,**k:response(payload))
+        prompt={"en":"Explain digital gold custody fees","hi":"सोने में शुल्क क्या हैं?","hinglish":"Sone mein custody aur fees ka kya matlab hai?"}[lang]
+        result=query(client,prompt,str(i)).json()
+        assert result["message"]==llm.ANSWERS["fees"][lang]
+        assert result["routing"]["topic"]=="fees"
+    invalid=json.dumps({"category":"GOLD_INFO","topic":"risk","language":"en","answer":"Guaranteed returns"})
+    monkeypatch.setattr(llm,"urlopen",lambda *a,**k:response(invalid))
+    assert query(client,"Explain bullion costs","invalid-schema").json()["routing"]["status"]=="invalid_response"
     assert ledger(client)==[]

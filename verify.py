@@ -5,7 +5,7 @@ import os
 import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-import httpx
+import httpx2 as httpx
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--compact', action='store_true', help='Show a concise, narration-friendly real demonstration')
@@ -67,6 +67,8 @@ assert post('/demo/run-due',due,'execute_again')['installments'] == []
 show('6. Three scheduled installments + retry', execution,
      '\n'.join(f'{i["due"]} | INR {i["amount_inr"]} | {i["gold_grams"]} g | {i["ledger_id"]}' for i in execution['installments']) + '\nScheduler retry: zero additional installments.')
 rows = get(f'/users/{user}/ledger')
+snapshot = get(f'/users/{user}/overview')
+assert snapshot['total_inr']=='633.33' and snapshot['total_gold_grams']=='0.0975'
 assert len(rows) == 4 and [r['kind'] for r in rows].count('purchase') == 1
 show('7. User ledger', rows, '\n'.join(f'{r["kind"]:<13} INR {r["amount_inr"]:>7} | {r["gold_grams"]} g | {r["ledger_id"]}' for r in rows))
 audit = get(f'/users/{user}/audit')
@@ -84,8 +86,8 @@ for e in audit:
     else: continue
     lines.append(f'{e["sequence"]:>3} {kind:<23} {detail}')
 show('8. Trace this user through audit events', audit, '\n'.join(lines))
-paused = post(f'/sips/{sip["sip_id"]}/status', {'action':'pause'}, 'pause')
+paused = post(f'/sips/{sip["sip_id"]}/status', {'action':'pause','confirmed':True}, 'pause')
 assert paused['status']=='paused'
 show('9. Pause the SIP', paused, f'{paused["sip_id"]} | {paused["status"]}')
-print('\nPASS: 1 purchase + 3 installments; retries created zero extra ledger rows. Audit IDs match ledger.', flush=True)
+print('\nPASS: 1 purchase + 3 installments; INR 633.33 / 0.0975 g; retries created zero extra ledger rows. Audit IDs match ledger.', flush=True)
 client.close()

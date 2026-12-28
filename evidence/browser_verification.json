@@ -1,0 +1,203 @@
+{
+  "previous_verified_ui": {
+    "browser_premium": {
+      "result": "PASS",
+      "browser": "Chromium",
+      "manual_flow": [
+        "quote",
+        "confirm",
+        "same-key replay",
+        "create SIP",
+        "execute three installments",
+        "run retry",
+        "pause",
+        "resume",
+        "cancel",
+        "ledger filter",
+        "audit trace"
+      ],
+      "reconciliation_sample_anomalies": 3,
+      "full_demo_stages": 7,
+      "ledger_rows": 4,
+      "total_inr": "633.33",
+      "total_gold_grams": "0.0975",
+      "chart_checks": [
+        "empty state",
+        "four ledger-backed cumulative points",
+        "INR exact tooltip",
+        "gold exact tooltip"
+      ],
+      "reduced_motion": true,
+      "mobile_navigation": true,
+      "mobile_horizontal_overflow": false,
+      "page_errors": []
+    },
+    "responsive_premium": {
+      "result": "PASS",
+      "viewport_checks": [
+        {
+          "width": 320,
+          "page": "overview",
+          "fits": true
+        },
+        {
+          "width": 320,
+          "page": "chat",
+          "fits": true
+        },
+        {
+          "width": 320,
+          "page": "sips",
+          "fits": true
+        },
+        {
+          "width": 320,
+          "page": "ledger",
+          "fits": true
+        },
+        {
+          "width": 320,
+          "page": "audit",
+          "fits": true
+        },
+        {
+          "width": 320,
+          "page": "demo",
+          "fits": true
+        },
+        {
+          "width": 390,
+          "page": "overview",
+          "fits": true
+        },
+        {
+          "width": 390,
+          "page": "chat",
+          "fits": true
+        },
+        {
+          "width": 390,
+          "page": "sips",
+          "fits": true
+        },
+        {
+          "width": 390,
+          "page": "ledger",
+          "fits": true
+        },
+        {
+          "width": 390,
+          "page": "audit",
+          "fits": true
+        },
+        {
+          "width": 390,
+          "page": "demo",
+          "fits": true
+        },
+        {
+          "width": 768,
+          "page": "overview",
+          "fits": true
+        },
+        {
+          "width": 768,
+          "page": "chat",
+          "fits": true
+        },
+        {
+          "width": 768,
+          "page": "sips",
+          "fits": true
+        },
+        {
+          "width": 768,
+          "page": "ledger",
+          "fits": true
+        },
+        {
+          "width": 768,
+          "page": "audit",
+          "fits": true
+        },
+        {
+          "width": 768,
+          "page": "demo",
+          "fits": true
+        },
+        {
+          "width": 1024,
+          "page": "overview",
+          "fits": true
+        },
+        {
+          "width": 1024,
+          "page": "chat",
+          "fits": true
+        },
+        {
+          "width": 1024,
+          "page": "sips",
+          "fits": true
+        },
+        {
+          "width": 1024,
+          "page": "ledger",
+          "fits": true
+        },
+        {
+          "width": 1024,
+          "page": "audit",
+          "fits": true
+        },
+        {
+          "width": 1024,
+          "page": "demo",
+          "fits": true
+        },
+        {
+          "width": 1440,
+          "page": "overview",
+          "fits": true
+        },
+        {
+          "width": 1440,
+          "page": "chat",
+          "fits": true
+        },
+        {
+          "width": 1440,
+          "page": "sips",
+          "fits": true
+        },
+        {
+          "width": 1440,
+          "page": "ledger",
+          "fits": true
+        },
+        {
+          "width": 1440,
+          "page": "audit",
+          "fits": true
+        },
+        {
+          "width": 1440,
+          "page": "demo",
+          "fits": true
+        }
+      ],
+      "mobile_composer_above_navigation": true
+    },
+    "minimum_browser_premium": {
+      "result": "PASS",
+      "rejected_below_minimum": "9.99",
+      "minimum_recorded": "10.00",
+      "minimum_gold_grams": "0.0015",
+      "fresh_demo_ledger": "633.33",
+      "fresh_demo_chart_bars": 4,
+      "mobile_composer_visible": true
+    }
+  },
+  "current_browser_run": "See latest GitHub Actions Chromium step; current local browser binary unavailable.",
+  "microphone_hardware": "not verified"
+}

@@ -14,6 +14,17 @@ with sync_playwright() as p:
         options.update(executable_path=os.environ['CHROMIUM_EXECUTABLE'],args=['--no-sandbox','--disable-dev-shm-usage','--no-zygote','--single-process'])
     browser=p.chromium.launch(**options)
     page=browser.new_page(viewport={'width':1440,'height':1000},device_scale_factor=1)
+    # Hardware-independent Web Speech contract: real transcript UI, mocked browser service.
+    page.add_init_script("""window.__voiceDenied=false;
+    class DemoRecognition {
+      start(){this.onstart?.();setTimeout(()=>{
+        if(window.__voiceDenied){this.onerror?.({error:'not-allowed'});return;}
+        const result=[{transcript:'gold'}];result.isFinal=true;
+        this.onresult?.({resultIndex:0,results:[result]});this.onend?.();
+      },100);}
+      stop(){}
+    }
+    window.SpeechRecognition=DemoRecognition;""")
     errors=[]
     page.on('pageerror',lambda err:errors.append(str(err)))
     page.goto(BASE,wait_until='networkidle')
@@ -21,6 +32,24 @@ with sync_playwright() as p:
     expect(page.locator('#total-inr')).to_have_text('₹0.00')
     expect(page.locator('#accumulation-chart')).to_contain_text('No contributions yet')
     page.screenshot(path=str(OUT/'empty-dashboard.png'),full_page=True)
+    page.locator('.nav[data-page=chat]').click()
+    page.locator('#mic-btn').click()
+    expect(page.locator('#voice-preview')).to_be_visible()
+    expect(page.locator('#voice-transcript')).to_have_value('gold')
+    page.locator('#voice-transcript').fill('How much gold can I buy for 500 rupees?')
+    page.locator('#voice-send').click()
+    expect(page.locator('#messages .message').last).to_contain_text('Illustrative quote')
+    expect(page.locator('#retry-chat')).to_be_enabled()
+    page.evaluate("window.__voiceDenied=true")
+    page.locator('#mic-btn').click()
+    expect(page.locator('#voice-status')).to_contain_text('Microphone permission denied')
+    expect(page.locator('#voice-preview')).not_to_be_visible()
+    # Real backend without provider credentials must fail safely; live Groq is tested separately.
+    page.locator('#chat-input').fill('What are the trade-offs of holding bullion?')
+    page.locator('#chat-form button').last.click()
+    expect(page.locator('#messages .message').last).to_contain_text('Local fallback')
+    expect(page.locator('#retry-chat')).to_be_enabled()
+    page.locator('.nav[data-page=overview]').click()
     page.locator('[data-action="new-buy"]').click()
     expect(page.locator('#action-dialog')).to_be_visible()
     page.locator('#form-amount').fill('333.33')
@@ -80,4 +109,4 @@ with sync_playwright() as p:
     page.emulate_media(reduced_motion='reduce');assert page.evaluate('getComputedStyle(document.querySelector(".page:not(.hidden)")).animationName === "none"')
     assert not errors,errors
     browser.close()
-    print(json.dumps({'result':'PASS','browser':'Chromium','manual_flow':['quote','confirm','same-key replay','create SIP','execute three installments','run retry','pause','resume','cancel','ledger filter','audit trace'],'reconciliation_sample_anomalies':3,'full_demo_stages':7,'ledger_rows':final['ledger_count'],'total_inr':final['total_inr'],'total_gold_grams':final['total_gold_grams'],'chart_checks':['empty state','four ledger-backed cumulative points','INR exact tooltip','gold exact tooltip'],'reduced_motion':True,'mobile_navigation':True,'mobile_horizontal_overflow':False,'page_errors':errors},indent=2))
+    print(json.dumps({'result':'PASS','browser':'Chromium','manual_flow':['quote','confirm','same-key replay','create SIP','execute three installments','run retry','pause','resume','cancel','ledger filter','audit trace'],'reconciliation_sample_anomalies':3,'full_demo_stages':7,'ledger_rows':final['ledger_count'],'total_inr':final['total_inr'],'total_gold_grams':final['total_gold_grams'],'chart_checks':['empty state','four ledger-backed cumulative points','INR exact tooltip','gold exact tooltip'],'reduced_motion':True,'mobile_navigation':True,'mobile_horizontal_overflow':False,'voice_ui':'mocked recognition transcript-edit/send and permission denial','provider_ui':'local fallback against credential-free backend','page_errors':errors},indent=2))

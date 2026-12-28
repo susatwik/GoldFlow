@@ -10,7 +10,7 @@ Configure a valid Groq key off-camera if available (README). Never display the k
 | 1:45–2:45 | Create a ₹100 daily SIP starting tomorrow; confirm. Select the next three daily due dates and run installments. Repeat the scheduler request and show zero extra rows. |
 | 2:45–3:25 | Open Overview (switch INR/gold chart units) to show ₹633.33, 0.0975 g and 4 rows. Open Audit trail and expand `llm_fallback`, `confirmation_requested`, `ledger_committed`, and `retry_replayed` for the same user. |
 | 3:25–4:05 | Run reconciliation on the sample in Verification lab (3 anomalies detected). Optionally click the Assistant microphone icon, speak a command in English/Hinglish, review the editable preview transcript, and send it through the shared `/chat` route. |
-| 4:05–4:45 | In the terminal, run `python -m pytest -q` (110 passing) and `python verify.py --compact`. Briefly mention the `ROUND_HALF_UP` → `ROUND_FLOOR` mutation check failing 4 tests. |
+| 4:05–4:45 | In the terminal, run `python -m pytest -q` (114 passing) and `python verify.py --compact`. Briefly mention the `ROUND_HALF_UP` → `ROUND_FLOOR` mutation check failing 4 tests. |
 | 4:45–5:00 | Summarize key decisions (Decimal paise/units, advisory LLM, idempotency, SQLite write serialization) and honest limitations (no live payments, Docker/browser caveats). |
 
 ## Command list
@@ -35,4 +35,4 @@ python scripts/responsive_smoke.py
 
 Use `BASE_URL` to point at another local port and `CHROMIUM_EXECUTABLE` if using an existing Chromium executable. Screenshots and result summaries are produced by the browser scripts.
 
-**Narration:** “Groq handles ambiguous educational wording, not transactions. The model returns only a classification label. If the provider times out or refuses access, the backend asks for clarification. The model never selects amounts or confirms purchases.” Show the real result, not a mocked success. No facecam is specified by the assignment; a screen recording with your own narration is sufficient.
+**Narration:** “Groq handles ambiguous educational wording, not transactions. The model returns a validated educational category, topic and language; vetted text is rendered locally. If the provider times out or refuses access, the backend selects a safe local answer or asks for clarification. The model never selects amounts or confirms purchases.” Show the real result, not a mocked success. No facecam is specified by the assignment; a screen recording with your own narration is sufficient.

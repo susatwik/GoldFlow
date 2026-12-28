@@ -109,10 +109,10 @@ def test_sip_schedule_and_idempotency(client):
     assert post(client,"/demo/run-due",b,"due2").json()["installments"]==[]
     assert len(client.get("/users/alice/ledger").json())==3
     assert post(client,"/sips",body,"repeat_after_execution").json()["sip_id"]==a["sip_id"]
-    assert post(client,f"/sips/{a['sip_id']}/status",{"action":"pause"},"pause").json()["status"]=="paused"
+    assert post(client,f"/sips/{a['sip_id']}/status",{"action":"pause","confirmed":True},"pause").json()["status"]=="paused"
     assert post(client,"/demo/run-due",{"as_of":str(start+timedelta(days=4))},"due3").json()["installments"]==[]
-    assert post(client,f"/sips/{a['sip_id']}/status",{"action":"cancel"},"cancel").json()["status"]=="cancelled"
-    assert post(client,f"/sips/{a['sip_id']}/status",{"action":"resume"},"resume").status_code==409
+    assert post(client,f"/sips/{a['sip_id']}/status",{"action":"cancel","confirmed":True},"cancel").json()["status"]=="cancelled"
+    assert post(client,f"/sips/{a['sip_id']}/status",{"action":"resume","confirmed":True},"resume").status_code==409
     assert client.get("/users/bob/ledger").json()==[]
 
 def test_sip_month_end():
@@ -246,12 +246,12 @@ def test_sip_resume_skips_overdue_and_concurrent_safety(client):
         sips = list(pool.map(lambda i: post(client, "/sips", body, f"sip-{i}").json(), range(6)))
     assert len({s["sip_id"] for s in sips}) == 1
     sid = sips[0]["sip_id"]
-    assert post(client, f"/sips/{sid}/status", {"action": "pause"}, "p1").json()["status"] == "paused"
+    assert post(client, f"/sips/{sid}/status", {"action":"pause","confirmed":True}, "p1").json()["status"] == "paused"
     # Even if next_due is before today when resumed, resume advances next_due to avoid surprise overdue charges.
     import sqlite3, os
     with sqlite3.connect(os.environ["DB_PATH"]) as c:
         c.execute("UPDATE sips SET next_due=? WHERE id=?", (str(today() - timedelta(days=5)), sid))
-    resumed = post(client, f"/sips/{sid}/status", {"action": "resume"}, "r1").json()
+    resumed = post(client, f"/sips/{sid}/status", {"action":"resume","confirmed":True}, "r1").json()
     assert resumed["status"] == "active"
     assert date.fromisoformat(resumed["next_due"]) >= today()
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -304,3 +304,35 @@ def test_redact_preserves_hex_intent_ids_and_redacts_identifiers():
     assert redact("confirm c8bbe62925394914abff8913ae11bf0f") == "confirm c8bbe62925394914abff8913ae11bf0f"
     assert redact("call me at 9876543210") == "call me at [redacted identifier]"
     assert redact("key gsk_secret123 vapi_abc456 sk-abcdefghij12345") == "key [redacted credential] [redacted credential] [redacted credential]"
+
+
+def test_status_requires_confirmation_and_foreign_id_never_targets_own_plan(client):
+    from datetime import timedelta
+    body={"amount_inr":"100","cadence":"daily","start":str(today()+timedelta(days=1)),"confirmed":True}
+    own=post(client,"/sips",body,"mine").json()["sip_id"]
+    foreign=client.post("/users/bob/sips",json=body,headers={"Idempotency-Key":"theirs"}).json()["sip_id"]
+    assert post(client,f"/sips/{own}/status",{"action":"pause"},"no-confirm").status_code==400
+    assert post(client,f"/sips/{foreign}/status",{"action":"pause","confirmed":True},"foreign").status_code==404
+    assert chat(client,"Pause my SIP "+foreign,"foreign-chat").json()["type"]=="clarify"
+    assert client.get("/users/alice/sips").json()[0]["status"]=="active"
+
+
+def test_credentials_rejected_as_ids_or_idempotency_keys(client):
+    secret="gsk_fake_sensitive_key"
+    assert client.get("/users/"+secret+"/overview").status_code==422
+    assert chat(client,"gold",secret).status_code==400
+    assert secret not in str(client.get("/users/alice/audit").json())
+
+
+def test_optional_user_capability_guards_reads_and_writes(client,monkeypatch):
+    import hmac, hashlib
+    secret="local-test-secret-long-enough-123456"
+    monkeypatch.setenv("GOLDFLOW_API_SECRET",secret)
+    def token(user): return hmac.new(secret.encode(),user.encode(),hashlib.sha256).hexdigest()
+    alice={"X-GoldFlow-User-Token":token("alice"),"Idempotency-Key":"alice-buy"}
+    assert client.post("/users/alice/purchases",json={"amount_inr":"10","confirmed":True},headers=alice).status_code==200
+    assert client.get("/users/alice/ledger").status_code==401
+    assert client.get("/users/alice/ledger",headers={"X-GoldFlow-User-Token":token("bob")}).status_code==401
+    assert client.post("/users/bob/purchases",json={"amount_inr":"10","confirmed":True},headers=alice).status_code==401
+    assert len(client.get("/users/alice/ledger",headers=alice).json())==1
+    assert client.get("/users/bob/ledger",headers={"X-GoldFlow-User-Token":token("bob")}).json()==[]
