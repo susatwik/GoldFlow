@@ -1,0 +1,18 @@
+Docker Compose execution: PASS (Docker step and cleanup succeeded)
+Source: https://github.com/susatwik/GoldFlow/actions/runs/52343682704/job/161893211967
+Commit: 66bf744c08c5e79466ddb4862f30a1cc3e1700d7
+Extract of actual GitHub Actions job log:
+2026-12-28T17:06:20.1534126Z 114 passed in 3.03s
+2026-12-28T17:06:32.8626633Z  Image goldflow-api Built 
+2026-12-28T17:06:33.2093946Z  Container goldflow-api-1 Created 
+2026-12-28T17:06:33.3628087Z  Container goldflow-api-1 Started 
+2026-12-28T17:06:36.3594557Z {"status":"ok","simulation":true}{"status":"ok","simulation":true}........................................................................ [ 63%]
+2026-12-28T17:06:37.5065386Z 114 passed in 2.69s
+2026-12-28T17:06:37.8059202Z PASS: 1 purchase + 3 installments; INR 633.33 / 0.0975 g; retries created zero extra ledger rows. Audit IDs match ledger.
+2026-12-28T17:06:37.8758403Z  Container goldflow-api-1 Restarting 
+2026-12-28T17:06:38.2449809Z  Container goldflow-api-1 Started 
+2026-12-28T17:06:39.2937940Z {"status":"ok","simulation":true}{"status":"ok","simulation":true}
+2026-12-28T17:07:14.3436870Z  Container goldflow-api-1 Removed 
+2026-12-28T17:07:14.3452289Z  Volume goldflow_gold_data Removed 
+2026-12-28T17:07:14.3892939Z  Network goldflow_default Removed 
+The same run subsequently failed a Chromium selector assertion (two matching quote cards); Docker was unaffected and cleaned up. See later CI run for browser correction.

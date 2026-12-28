@@ -44,6 +44,19 @@ with sync_playwright() as p:
     page.locator('#mic-btn').click()
     expect(page.locator('#voice-status')).to_contain_text('Microphone permission denied')
     expect(page.locator('#voice-preview')).not_to_be_visible()
+    # Intercept one response to verify busy state and safe error/retry feedback.
+    def fail_once(route):
+        assert page.locator('#chat-form button.send').is_disabled()
+        route.fulfill(status=503, content_type='application/json', body=json.dumps({'detail':'Temporary service failure'}))
+    page.route('**/users/*/chat',fail_once)
+    page.locator('#chat-input').fill('gold')
+    page.locator('#chat-form button.send').click()
+    expect(page.locator('#messages .message').last).to_contain_text('Temporary service failure')
+    expect(page.locator('#retry-chat')).to_be_enabled()
+    page.unroute('**/users/*/chat',fail_once)
+    page.locator('#retry-chat').click()
+    expect(page.locator('#messages .message').last).to_contain_text('gold',ignore_case=True)
+    expect(page.locator('#retry-chat')).to_be_enabled()
     # Real backend without provider credentials must fail safely; live Groq is tested separately.
     page.locator('#chat-input').fill('What are the trade-offs of holding bullion?')
     page.locator('#chat-form button').last.click()
@@ -54,7 +67,7 @@ with sync_playwright() as p:
     expect(page.locator('#action-dialog')).to_be_visible()
     page.locator('#form-amount').fill('333.33')
     page.locator('#dialog-submit').click()
-    expect(page.locator('.confirmation')).to_contain_text('0.0513 g')
+    expect(page.locator('#messages .message').last.locator('.confirmation')).to_contain_text('0.0513 g')
     page.locator('[data-confirm]').click()
     expect(page.locator('#messages')).to_contain_text('Simulated action confirmed')
     expect(page.locator('#retry-chat')).to_be_enabled()
@@ -109,4 +122,4 @@ with sync_playwright() as p:
     page.emulate_media(reduced_motion='reduce');assert page.evaluate('getComputedStyle(document.querySelector(".page:not(.hidden)")).animationName === "none"')
     assert not errors,errors
     browser.close()
-    print(json.dumps({'result':'PASS','browser':'Chromium','manual_flow':['quote','confirm','same-key replay','create SIP','execute three installments','run retry','pause','resume','cancel','ledger filter','audit trace'],'reconciliation_sample_anomalies':3,'full_demo_stages':7,'ledger_rows':final['ledger_count'],'total_inr':final['total_inr'],'total_gold_grams':final['total_gold_grams'],'chart_checks':['empty state','four ledger-backed cumulative points','INR exact tooltip','gold exact tooltip'],'reduced_motion':True,'mobile_navigation':True,'mobile_horizontal_overflow':False,'voice_ui':'mocked recognition transcript-edit/send and permission denial','provider_ui':'local fallback against credential-free backend','page_errors':errors},indent=2))
+    print(json.dumps({'result':'PASS','browser':'Chromium','manual_flow':['quote','confirm','same-key replay','create SIP','execute three installments','run retry','pause','resume','cancel','ledger filter','audit trace'],'reconciliation_sample_anomalies':3,'full_demo_stages':7,'ledger_rows':final['ledger_count'],'total_inr':final['total_inr'],'total_gold_grams':final['total_gold_grams'],'chart_checks':['empty state','four ledger-backed cumulative points','INR exact tooltip','gold exact tooltip'],'reduced_motion':True,'mobile_navigation':True,'mobile_horizontal_overflow':False,'voice_ui':'mocked recognition transcript-edit/send and permission denial','provider_ui':'local fallback against credential-free backend','failure_ui':'mocked HTTP 503, disabled send during request, retry recovered','page_errors':errors},indent=2))

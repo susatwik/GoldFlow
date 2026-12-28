@@ -110,6 +110,7 @@ Do not show the key, environment variables or .env file in a recording. Use a fr
 - [Live Groq multilingual trace](evidence/groq_authenticated_live.txt): three real authenticated English/Hindi/Hinglish requests, each one attempt; repeat keys return stored results, no financial effects.
 - [Dependency audit](evidence/dependency_audit.txt): security-patched compatible pins; no known vulnerabilities in the fresh resolved environment at audit time. Starlette's test client now uses httpx2, removing the previous deprecation warning.
 - [Rounding mutation](evidence/rounding_mutation_check.txt): intentional truncation caused four failures; correct rounding restored.
+- [Docker execution log](evidence/docker_verification.txt): CI built and started the image, ran 114 container tests and the reference verifier, checked restart health and removed its volume/network.
 - [Browser evidence](evidence/browser_verification.json) and [CI](https://github.com/susatwik/GoldFlow/actions): previous full Chromium run, current workflow runs Docker Compose build/start, health, tests, verifier, restart, browser and cleanup. See latest CI logs for the actual outcome.
 - [Reconciliation sample](evidence/reconciliation_output.json) and [Groq edge/model discovery](evidence/groq_edge_probe.txt).
 
