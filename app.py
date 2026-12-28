@@ -8,6 +8,10 @@ from threading import Event, Thread
 from zoneinfo import ZoneInfo
 from urllib.request import Request, urlopen
 from fastapi import FastAPI, HTTPException, Header
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+from reconcile import reconcile
 from pydantic import BaseModel, Field, StrictStr, StrictBool
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -181,7 +185,9 @@ def mutation(user,key,route,payload,fn):
                 if old["fingerprint"]!=sig: fail(409,"Idempotency key reused for a different request.")
                 log(c,user,"retry_replayed",route=route,key=key)
                 return json.loads(old["result"])
-            log(c,user,"request",route=route,key=key,request_fingerprint=sig)
+            # Retain safe structured input for direct API actions; chat is logged separately with redaction.
+            safe_payload={k:v for k,v in payload.items() if k in {"amount_inr","confirmed","cadence","start","anchor_day","action","as_of"}}
+            log(c,user,"request",route=route,key=key,request_fingerprint=sig,parameters=safe_payload)
             result=fn(c)
             log(c,user,"response",route=route,key=key,result=result)
             c.execute("INSERT INTO idem VALUES(?,?,?,?)",(user,key,sig,encode(result)))
@@ -303,12 +309,17 @@ def route_chat(c,user,message):
             anchor=int(ordinal.group(1)); start=anchored_first(anchor,start)
         elif "tomorrow" in t:
             start+=timedelta(days=1);anchor=start.day
-        if start<today(): return reply("invalid","Choose a future or current date.")
+        if not today()<=start<=today()+timedelta(days=366): return reply("invalid","Choose today or a start date within the next 366 days.")
         return pending(c,user,{"kind":"sip","paise":p,"cadence":cadence,"start":str(start),"anchor":anchor})
     gold=bool(re.search(r"\b(gold|sona|sone|digital gold)\b",t))
     quote=bool(re.search(r"how much|kitna|how many|quote|price|rate",t))
     advice=bool(re.search(r"should|good investment|safest|safety|risk|fd\b|lena chahiye|compare",t))
-    if advice and gold: return reply("education",INFO)
+    if advice and gold:
+        if re.search(r"\bfd\b|fixed deposit",t):
+            return reply("education","I'm not a financial advisor. Fixed deposits typically provide a stated interest rate and maturity; gold has a fluctuating price and no guaranteed interest. Compare time horizon, liquidity, fees, and risk. I can calculate an illustrative gold quote without placing an order.")
+        if re.search(r"safest|safe thing|guaranteed|safety",t):
+            return reply("education","I'm not a financial advisor. Gold is not risk-free: its market price can fall, and digital gold can have fees, custody and liquidity risks. No asset is automatically the safest for everyone. I can explain the mechanics or calculate a demo quote.")
+        return reply("education","I'm not a financial advisor. "+INFO+" I do not have live market data. I can calculate an illustrative quote if you give an INR amount.")
     if gold and quote:
         p=extract_amount(t)
         if p is None: return reply("quote", "Illustrative sandbox price, not a live market quote.",
@@ -364,6 +375,20 @@ async def lifespan(_):
     yield
     done.set();thread.join(3)
 app=FastAPI(title="GoldFlow Assessment Sandbox",lifespan=lifespan)
+DASHBOARD_DIR = Path(__file__).resolve().parent / "dashboard"
+app.mount("/static", StaticFiles(directory=DASHBOARD_DIR), name="dashboard-static")
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(DASHBOARD_DIR / "index.html")
+@app.get("/dashboard/status")
+def dashboard_status():
+    try:
+        current_price=rupees(price()); available=True
+    except HTTPException:
+        current_price=None; available=False
+    return {"simulation":True,"demo_mode":os.getenv("DEMO_MODE")=="1",
+            "today_ist":str(today()),"price_available":available,"price_inr_per_gram":current_price,
+            "classifier_configured":bool(os.getenv("GROQ_API_KEY")),"currency":"INR"}
 @app.get("/health")
 def health(): return {"status":"ok","simulation":True}
 @app.post("/users/{user}/chat")
@@ -386,25 +411,44 @@ def new_sip(user:str,body:SIP,idempotency_key:str|None=Header(None)):
 def sip_status(user:str,sid:str,body:Change,idempotency_key:str|None=Header(None)):
     return mutation(user,idempotency_key,"sip_status:"+sid,body.model_dump(),
                     lambda c:change_sip(c,user,sid,body.action))
+def user_sips(c,user):
+    return [public_sip(r) for r in c.execute("SELECT * FROM sips WHERE user_id=? ORDER BY id",(user,))]
+def user_ledger(c,user):
+    return [{"ledger_id":r["id"],"kind":r["kind"],"amount_inr":rupees(r["paise"]),
+             "gold_grams":grams(r["units"]),"price_inr_per_gram":rupees(r["price_paise"]),
+             "sip_id":r["sip_id"],"due":r["due"],"created":r["created"]}
+            for r in c.execute("SELECT * FROM ledger WHERE user_id=? ORDER BY created,id",(user,))]
+def user_audit(c,user):
+    return [{"sequence":r["seq"],"timestamp":r["ts"],"event":r["event"],"data":json.loads(r["data"])}
+            for r in c.execute("SELECT * FROM audit WHERE user_id=? ORDER BY seq",(user,))]
 @app.get("/users/{user}/sips")
 def listed_sips(user:str):
-    with tx() as c:
-        return [public_sip(r) for r in c.execute("SELECT * FROM sips WHERE user_id=? ORDER BY id",(user,))]
+    with tx() as c: return user_sips(c,user)
 @app.get("/users/{user}/ledger")
 def ledger(user:str):
-    with tx() as c:
-        return [{"ledger_id":r["id"],"kind":r["kind"],"amount_inr":rupees(r["paise"]),
-                 "gold_grams":grams(r["units"]),"price_inr_per_gram":rupees(r["price_paise"]),
-                 "sip_id":r["sip_id"],"due":r["due"],"created":r["created"]}
-                for r in c.execute("SELECT * FROM ledger WHERE user_id=? ORDER BY created,id",(user,))]
+    with tx() as c: return user_ledger(c,user)
 @app.get("/users/{user}/audit")
 def audit(user:str):
+    with tx() as c: return user_audit(c,user)
+@app.get("/users/{user}/overview")
+def overview(user:str):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",user): fail(422,"Invalid demo user ID.")
+    # One read transaction means totals, rows, plans and audit are a consistent snapshot.
     with tx() as c:
-        return [{"sequence":r["seq"],"timestamp":r["ts"],"event":r["event"],"data":json.loads(r["data"])}
-                for r in c.execute("SELECT * FROM audit WHERE user_id=? ORDER BY seq",(user,))]
+        total=c.execute("SELECT COALESCE(SUM(paise),0) p, COALESCE(SUM(units),0) u FROM ledger WHERE user_id=?",(user,)).fetchone()
+        rows=user_ledger(c,user); plans=user_sips(c,user); events=user_audit(c,user)
+        return {"user":user,"simulation":True,"total_inr":rupees(total["p"]),"total_gold_grams":grams(total["u"]),
+                "ledger_count":len(rows),"active_sips":sum(p["status"]=="active" for p in plans),
+                "ledger":rows,"sips":plans,"audit":events}
 @app.post("/users/{user}/demo/run-due")
 def demo(user:str,body:DemoDate,idempotency_key:str|None=Header(None)):
     if os.getenv("DEMO_MODE")!="1": fail(403,"Demo endpoint disabled.")
     if body.as_of>today()+timedelta(days=366): fail(422,"Demo date too far ahead.")
     return mutation(user,idempotency_key,"demo_due",body.model_dump(mode="json"),
                     lambda c:{"as_of":str(body.as_of),"installments":run_due(c,body.as_of,user)})
+
+@app.post("/demo/reconcile")
+def reconcile_demo(records:list[dict]):
+    if os.getenv("DEMO_MODE")!="1": fail(403,"Demo endpoint disabled.")
+    try: return reconcile(records)
+    except ValueError as exc: fail(422,str(exc))
