@@ -15,7 +15,7 @@ from reconcile import reconcile
 from pydantic import BaseModel, Field, StrictStr, StrictBool
 
 IST = ZoneInfo("Asia/Kolkata")
-MIN_PAISE, MAX_PAISE = 100, 10_000_000
+MIN_PAISE, MAX_PAISE = 1_000, 10_000_000
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ledger(
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL,
@@ -83,7 +83,7 @@ def amount(raw):
     except (InvalidOperation,ValueError):
         fail(422,"Invalid amount.")
     if not MIN_PAISE<=n<=MAX_PAISE:
-        fail(422,"Demo range: INR 1.00 to INR 100000.00.")
+        fail(422,"Demo range: INR 10.00 to INR 100000.00.")
     return n
 def price():
     # Simulated quote. Failure injection tests fail-closed behavior.

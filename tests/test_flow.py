@@ -26,7 +26,7 @@ def test_exact_rounding(client):
     r=order(client,"one").json()
     assert r["amount_inr"]=="333.33"
     assert r["gold_grams"]=="0.0513"
-    assert order(client,"two","2.93").json()["gold_grams"]=="0.0005"
+    assert order(client,"two","10.08").json()["gold_grams"]=="0.0016" # 1008/65 rounds up; truncation gives 0.0015
 
 def test_idempotency_and_conflict(client):
     first=order(client,"same")
@@ -42,7 +42,7 @@ def test_concurrent_duplicate(client):
     assert len({r.json()["ledger_id"] for r in results})==1
     assert len(client.get("/users/alice/ledger").json())==1
 
-@pytest.mark.parametrize("raw",["-5000","0.5","0","1.234","100000000000","NaN","1e4","10,000"])
+@pytest.mark.parametrize("raw",["-5000","0.5","9.99","0","1.234","100000000000","NaN","1e4","10,000"])
 def test_invalid_amounts(client,raw):
     assert order(client,"bad",raw).status_code==422
     assert client.get("/users/alice/ledger").json()==[]
@@ -195,3 +195,15 @@ def test_persistence_across_restarts(tmp_path,monkeypatch):
     with TestClient(app) as c:
         assert order(c,"restart").json()==original
         assert len(c.get("/users/alice/ledger").json())==1
+
+
+def test_ten_rupee_minimum_from_reference(client):
+    quote = chat(client, "Buy gold worth 10 rupees", "min-quote").json()
+    assert quote["type"] == "confirmation_required"
+    assert quote["details"]["gold_grams"] == "0.0015"
+    assert client.get("/users/alice/ledger").json() == []
+    result = chat(client, "confirm " + quote["intent_id"], "min-confirm")
+    assert result.status_code == 200
+    assert result.json()["result"]["amount_inr"] == "10.00"
+    assert len(client.get("/users/alice/ledger").json()) == 1
+    assert chat(client, "Buy gold worth 9.99 rupees", "below-minimum").status_code == 422
