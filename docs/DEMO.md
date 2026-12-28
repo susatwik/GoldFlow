@@ -4,13 +4,14 @@ Configure a valid Groq key off-camera if available (README). Never display the k
 
 | Time | Demonstration |
 |---|---|
-| 0:00–0:35 | Boot the service with Docker Compose or the platform launcher and open the dashboard. Explain the one-service architecture and simulated scope. |
-| 0:35–1:10 | Ask “Is gold a good investment right now?” then “What are the trade-offs of holding bullion?” to demonstrate the rules-first Groq fallback. Show the routing label, or explicitly identify the local fallback if Groq is unavailable. Neither creates a ledger entry. |
-| 1:10–1:50 | Enter ₹333.33 in Buy gold. Review 0.0513 g, confirm, then retry the same action. Show the same ledger ID. |
-| 1:50–2:35 | Create a ₹100 daily SIP starting tomorrow; confirm. Select the next three daily due dates and run installments. Repeat the scheduler request. |
-| 2:35–3:15 | Open Overview and switch INR/gold chart units. Show ₹633.33, 0.0975 g and four records. Open Audit trail, expand the `llm_fallback` event and the ledger events for the same user. |
-| 3:15–3:55 | Run the current pytest suite in the terminal. Explain the rounding-up regression test and atomic idempotency. |
-| 3:55–4:40 | Run reconciliation on the sample and report limitations. Close before five minutes. |
+| 0:00–0:25 | Boot the service with `docker compose up --build` (or `start_goldflow.cmd` / `./start_goldflow.sh`) and open the dashboard. State clearly that all transactions are simulated. |
+| 0:25–1:05 | Ask “Is gold a good investment right now?” then “What are the trade-offs of holding bullion?” to demonstrate deterministic rules followed by Groq fallback. Show the routing label (model, latency, or fallback reason). Neither creates a ledger entry. |
+| 1:05–1:45 | Enter ₹333.33 in Buy gold. Review `0.0513 g`, confirm, then click **Retry last request** to show the exact same ledger ID and no double charge. |
+| 1:45–2:45 | Create a ₹100 daily SIP starting tomorrow; confirm. Select the next three daily due dates and run installments. Repeat the scheduler request and show zero extra rows. |
+| 2:45–3:25 | Open Overview (switch INR/gold chart units) to show ₹633.33, 0.0975 g and 4 rows. Open Audit trail and expand `llm_fallback`, `confirmation_requested`, `ledger_committed`, and `retry_replayed` for the same user. |
+| 3:25–4:05 | Run reconciliation on the sample in Verification lab (3 anomalies detected). Optionally click the Assistant microphone icon, speak a command in English/Hinglish, review the editable preview transcript, and send it through the shared `/chat` route. |
+| 4:05–4:45 | In the terminal, run `python -m pytest -q` (109 passing) and `python verify.py --compact`. Briefly mention the `ROUND_HALF_UP` → `ROUND_FLOOR` mutation check failing 4 tests. |
+| 4:45–5:00 | Summarize key decisions (Decimal paise/units, advisory LLM, idempotency, SQLite write serialization) and honest limitations (no live payments, Docker/browser caveats). |
 
 ## Command list
 

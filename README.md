@@ -16,7 +16,7 @@ docker compose up --build
 
 Open <http://127.0.0.1:8000> (dashboard) or <http://127.0.0.1:8000/docs> (OpenAPI).
 
-Without Docker, install Python 3.12 and run `start_goldflow.cmd` (Windows) or `./start_goldflow.sh` (Linux/macOS). Each creates a virtual environment, installs the dependencies, enables demo mode, and starts the local server. The first installation needs network access.
+Without Docker, install Python 3.12+ (3.12 preferred; 3.13 also verified) and run `start_goldflow.cmd` (Windows) or `./start_goldflow.sh` (Linux/macOS). Each creates a virtual environment, installs the dependencies, enables demo mode, and starts the local server. The first installation needs network access.
 
 ## Verify
 
@@ -38,7 +38,8 @@ For the manual walkthrough, see [Demo steps](docs/DEMO.md).
 ## Design
 
 - **FastAPI + SQLite**: one service, a durable ledger, and no external infrastructure for the core workflow.
-- **Conversation**: explicit classification and deterministic responses cover gold education, amount/price requests, purchases, SIPs, ambiguous requests, and out-of-domain text. Unknown wording falls back to an optional Groq classifier. It returns only GOLD_INFO or OTHER, outside the SQLite write lock. It cannot choose amounts, create payment intents, or authorize mutations. The actual provider result or failure appears in the assistant and audit trail.
+- **Conversation**: explicit classification and deterministic responses cover gold education, amount/price requests, purchases, SIPs, ambiguous requests, and out-of-domain text. Unknown wording falls back to an optional Groq classifier (`max_completion_tokens=12`, explicit `User-Agent` header to avoid Cloudflare Error 1010, bounded retry on transient 429/5xx/network errors). It returns only `GOLD_INFO` or `OTHER`, outside the SQLite write lock. It cannot choose amounts, create payment intents, or authorize mutations. Provider, model, status, latency, attempt count, and sanitized fallback reason appear in the assistant and audit trail.
+- **Voice input (optional bonus)**: the Assistant page adds browser Web Speech API microphone input (`en-IN` and `hi-IN`) with an editable transcript preview before sending, plus an optional read-aloud toggle (`speechSynthesis`). Transcripts route through the same `/users/{user}/chat` endpoint and explicit confirmation flow; no API key is needed or exposed in frontend code. Text input remains the fallback when voice is unsupported or denied.
 - **Precision**: INR stored as integer paise; gold as integer units of 0.0001 g. Decimal ROUND_HALF_UP at conversion, fixed-format strings at API boundaries. ₹10 is the sandbox minimum; ₹100,000 is its maximum. A ₹10 SIP minimum is a sandbox assumption.
 - **Confirmation and retries**: chat order proposals expire after 15 minutes. Each mutation has a user-scoped idempotency key and request fingerprint. Confirmation and its ledger effect commit together. A retry returns the saved result; a new operation requires a new key.
 - **Scheduling**: dates are evaluated in IST. Daily, weekly and monthly cadences; month-end anchors are preserved. A worker checks due plans every 30 seconds. The demo-only endpoint advances the evaluation horizon. Unique SIP ID + due date prevents duplicate installments.
@@ -104,7 +105,7 @@ Do not show the key, environment variables or .env file in a recording. Use a fr
 
 ## Verification evidence
 
-The updated backend passed 78 pytest tests (including 15 Groq fallback cases) and the localhost HTTP verifier; Chromium passed the purchase/SIP lifecycle, seven lab stages, reconciliation, and 30 responsive screen checks across five widths. The exact local outputs are under [evidence](evidence/). Docker has not been run locally. A live Groq request returned HTTP 403 in the development environment; successful provider access remains unverified. The provider contract and failure paths are exercised with mocked responses. GitHub Actions runs the unit suite and live verifier.
+The updated backend passed **109 pytest tests** (including Groq contract, retry, Cloudflare 1010 sanitization, confirmation expiry, SIP resume/concurrency, generalization, reconciliation, and voice-UI checks) and the localhost HTTP verifier (**₹633.33 and 0.0975 g across 4 ledger rows**, matching audit IDs). Introducing an intentional `ROUND_HALF_UP` → `ROUND_FLOOR` defect caused 4 rounding tests to fail (`evidence/rounding_mutation_check.txt`). An unauthenticated probe against `api.groq.com` proved the prior HTTP 403 was Cloudflare Error 1010 rejecting Python `urllib`'s default `User-Agent`; adding `GoldFlow/1.0` reached Groq's endpoint and returned JSON HTTP 401 `invalid_api_key` (`evidence/groq_edge_probe.txt`). Authenticated live Groq classification remains unverified because no `GROQ_API_KEY` was configured in the execution environment. Docker has not been run locally. Prior Chromium checks covered the purchase/SIP lifecycle, seven lab stages, reconciliation, and 30 responsive screen checks across five widths. The exact outputs are under [evidence](evidence/). GitHub Actions runs the unit suite and live verifier.
 
 - [Decision log](docs/DECISIONS.md)
 - [AI use and an observed correction](docs/AI_DISCLOSURE.md)

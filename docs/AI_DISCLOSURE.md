@@ -21,3 +21,8 @@ client = httpx.Client(base_url=base, timeout=10, trust_env=False)
 The subsequent live run exercised health, conversation, one purchase, three installments and audit correlation. The current output is in `evidence/live_http_premium.txt`.
 
 This was an AI-assisted debugging correction, not a claim of a personally authored fix. Candidate-led review and any separate personal before/after improvement must be added by the candidate after running and reviewing the code.
+
+## Additional observed issues fixed during continuation
+
+1. **Groq HTTP 403 misread as a key/account block (`llm.py`)**: the initial `urllib` request omitted a `User-Agent` header, so Cloudflare rejected Python's default `Python-urllib/...` header with `HTTP 403` (`error code: 1010`). Adding `User-Agent: GoldFlow/1.0 (+https://github.com/susatwik/GoldFlow)` bypassed the edge block and reached Groq's API endpoint (confirmed unauthenticated: HTTP 401 `invalid_api_key` JSON in `evidence/groq_edge_probe.txt`). Also switched `max_tokens` to `max_completion_tokens`, added bounded retry for transient failures, and logged `latency_ms`, `attempts`, and sanitized `fallback_reason`.
+2. **Audit redaction broke hex intent IDs (`app.py`)**: `(?<!\d)\d{10,16}(?!\d)` matched 10–16 consecutive digits inside a 32-character hex UUID (turning `confirm c8bbe62925394914abff8913ae11bf0f` into `confirm c8bbe[redacted identifier]abff8913ae11bf0f` in logs). Tightened the boundary to `(?<![A-Za-z0-9])\d{10,16}(?![A-Za-z0-9])` and added a regression test.
