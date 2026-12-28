@@ -33,27 +33,73 @@ def test_real_request_contract_and_audit(client,monkeypatch):
         calls.append(request)
         assert request.full_url==llm.ENDPOINT and timeout==4
         assert request.get_header("Authorization")=="Bearer test-only-placeholder"
-        assert json.loads(request.data)["model"]=="test-model"
+        assert request.get_header("User-agent")==llm.USER_AGENT
+        assert request.get_header("Accept")=="application/json"
+        body=json.loads(request.data)
+        assert body["model"]=="test-model"
+        assert body["max_completion_tokens"]==12
         return response("GOLD_INFO")
     monkeypatch.setattr(llm,"urlopen",send)
     first=query(client).json()
     assert first["type"]=="education"
-    assert first["routing"]=={"source":"groq","provider":"groq","model":"test-model","status":"ok","category":"GOLD_INFO"}
+    r=first["routing"]
+    assert r["source"]=="groq" and r["provider"]=="groq" and r["model"]=="test-model"
+    assert r["status"]=="ok" and r["category"]=="GOLD_INFO"
+    assert isinstance(r["latency_ms"],int) and r["latency_ms"]>=0
+    assert r["attempts"]==1
     assert query(client).json()==first and len(calls)==1
     audit=client.get("/users/llm-demo/audit").json()
     assert any(e["event"]=="llm_fallback" and e["data"]==first["routing"] for e in audit)
     assert "test-only-placeholder" not in json.dumps(audit)
     assert ledger(client)==[]
 
-@pytest.mark.parametrize("status,expected",[(401,"authentication_failed"),(403,"access_denied"),(429,"rate_limited"),(500,"provider_error")])
-def test_http_failure_is_safe(client,monkeypatch,status,expected):
+@pytest.mark.parametrize("status,expected,expected_calls",[(401,"authentication_failed",1),(403,"access_denied",1),(429,"rate_limited",2),(500,"provider_error",2)])
+def test_http_failure_is_safe(client,monkeypatch,status,expected,expected_calls):
+    calls=[]
+    monkeypatch.setattr(llm.time,"sleep",lambda _s:None)
     def fail(*args,**kwargs):
-        raise HTTPError(llm.ENDPOINT,status,"private body",{},None)
+        calls.append(1)
+        raise HTTPError(llm.ENDPOINT,status,"private body",{},io.BytesIO(b"private body"))
     monkeypatch.setattr(llm,"urlopen",fail)
     result=query(client).json()
+    assert len(calls)==expected_calls
     assert result["type"]=="clarify" and result["routing"]["status"]==expected
+    assert result["routing"]["attempts"]==expected_calls
+    assert isinstance(result["routing"]["latency_ms"],int)
+    assert result["routing"]["fallback_reason"]==f"http_{status}"
     assert "private body" not in json.dumps(result)
     assert ledger(client)==[]
+
+def test_cloudflare_1010_reason_is_sanitized(client,monkeypatch):
+    def fail(*args,**kwargs):
+        body=b"error code: 1010 The owner of this website has banned your access based on your browser's signature"
+        raise HTTPError(llm.ENDPOINT,403,"Forbidden",{},io.BytesIO(body))
+    monkeypatch.setattr(llm,"urlopen",fail)
+    result=query(client).json()
+    assert result["routing"]["status"]=="access_denied"
+    assert result["routing"]["fallback_reason"]=="http_403_cloudflare_1010"
+    assert "banned your access" not in json.dumps(result)
+
+def test_transient_retry_can_succeed(client,monkeypatch):
+    monkeypatch.setattr(llm.time,"sleep",lambda _s:None)
+    calls=[]
+    def flaky(*args,**kwargs):
+        calls.append(1)
+        if len(calls)==1:
+            raise HTTPError(llm.ENDPOINT,503,"temporarily down",{},io.BytesIO(b""))
+        return response("GOLD_INFO")
+    monkeypatch.setattr(llm,"urlopen",flaky)
+    result=query(client).json()
+    assert len(calls)==2 and result["type"]=="education"
+    assert result["routing"]["source"]=="groq" and result["routing"]["attempts"]==2
+
+def test_empty_model_env_falls_back_to_default(client,monkeypatch):
+    monkeypatch.setenv("GROQ_MODEL","")
+    monkeypatch.setattr(llm,"urlopen",lambda req,**k:(assert_model(req),response("GOLD_INFO"))[1])
+    def assert_model(req):
+        assert json.loads(req.data)["model"]==llm.MODEL_DEFAULT
+    result=query(client).json()
+    assert result["routing"]["model"]==llm.MODEL_DEFAULT
 
 @pytest.mark.parametrize("failure",[URLError("private URL"),TimeoutError("private timeout")])
 def test_network_failure_still_allows_purchase(client,monkeypatch,failure):

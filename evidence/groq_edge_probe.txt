@@ -1,0 +1,12 @@
+Groq API edge probe (unauthenticated, no API key used or exposed)
+Date: 2026-12-28
+Endpoint: https://api.groq.com/openai/v1/chat/completions
+Model: llama-3.3-70b-versatile
+
+without_UA       -> HTTP 403 | error code: 1010
+with_GoldFlow_UA -> HTTP 401 | {"error":{"message":"Invalid API Key","type":"invalid_request_error","code":"invalid_api_key"}}
+
+Conclusion:
+The prior HTTP 403 failure was caused by Cloudflare Error 1010 rejecting Python urllib's default User-Agent header.
+Setting an explicit User-Agent (GoldFlow/1.0) reaches Groq's real API endpoint and returns Groq's JSON auth error.
+Authenticated live classification (source=groq, category=GOLD_INFO) remains unverified until a valid GROQ_API_KEY is supplied at runtime.
