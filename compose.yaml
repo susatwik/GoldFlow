@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DB_PATH: /data/gold.sqlite3
+      DEMO_MODE: "1"
+      DEMO_PRICE_PAISE: "650000"
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-llama-3.3-70b-versatile}
+    volumes:
+      - gold_data:/data
+volumes:
+  gold_data:
