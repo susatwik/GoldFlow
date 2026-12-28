@@ -183,6 +183,7 @@ def mutation(user,key,route,payload,fn):
                 return json.loads(old["result"])
             log(c,user,"request",route=route,key=key,request_fingerprint=sig)
             result=fn(c)
+            log(c,user,"response",route=route,key=key,result=result)
             c.execute("INSERT INTO idem VALUES(?,?,?,?)",(user,key,sig,encode(result)))
             return result
     except HTTPException as exc:
@@ -240,6 +241,7 @@ def llm_category(message):
 def extract_amount(t):
     # Reject malformed/negative numeric tokens, don't silently strip punctuation.
     t=t.replace("−","-").replace("–","-")
+    if re.search(r"[-+]\s+\d", t): fail(422,"Use a single unsigned INR amount.")
     t=re.sub(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)"," ",t)
     matches=re.findall(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?![\w.])",t)
     if not matches: return None
@@ -267,7 +269,12 @@ def route_chat(c,user,message):
     # Out-of-domain content must not accidentally become a purchase.
     if re.search(r"\b(cab|taxi|itr|income tax|flight|pizza|weather|hotel)\b",t):
         return reply("out_of_scope","This sandbox supports gold education, quotes and simulated purchases/SIPs.")
+    # Natural-language prohibitions and educational questions must not be treated as orders.
+    if re.search(r"\b(?:do not|don['’]t|never|not now|no need to)\s+(?:buy|purchase|start|create|set up|invest)\b",t):
+        return reply("clarify","No order has been placed. Tell me if you want information or a quote instead.")
     if "sip" in t or "recurring" in t or "instalment" in t or "installment" in t:
+        if re.search(r"\b(?:what is|what are|how does|explain|benefits|risks|should i)\b",t):
+            return reply("education","A gold SIP schedules repeated simulated purchases. Gold prices vary; no return is guaranteed. You can ask for an illustrative plan by giving an INR amount, frequency and start date.")
         ctl=re.search(r"\b(pause|cancel|resume)\b",t)
         if ctl:
             ids=c.execute("SELECT id FROM sips WHERE user_id=? AND status!='cancelled'",(user,)).fetchall()
@@ -277,6 +284,8 @@ def route_chat(c,user,message):
             return pending(c,user,{"kind":"sip_action","sip_id":explicit or ids[0]["id"],"action":ctl.group(1)})
         if "yesterday" in t or "ago" in t: return reply("invalid","Choose today or a future start date.")
         cadence=next((x for x in ("daily","weekly","monthly") if x in t),None)
+        if sum(bool(re.search(pattern,t)) for pattern in (r"\bdaily\b|every day",r"\bweekly\b|every week",r"\bmonthly\b|every month"))>1:
+            return reply("clarify","Choose exactly one frequency: daily, weekly or monthly.")
         if not cadence:
             if "every month" in t: cadence="monthly"
             elif "every week" in t: cadence="weekly"
@@ -363,14 +372,16 @@ def chat(user:str,body:Message,idempotency_key:str|None=Header(None)):
                     lambda c:route_chat(c,user,body.message))
 @app.post("/users/{user}/purchases")
 def order(user:str,body:Purchase,idempotency_key:str|None=Header(None)):
-    if not body.confirmed: fail(400,"Explicit confirmation required.")
-    return mutation(user,idempotency_key,"purchase",body.model_dump(),
-                    lambda c:purchase(c,user,amount(body.amount_inr)))
+    def execute(c):
+        if not body.confirmed: fail(400,"Explicit confirmation required.")
+        return purchase(c,user,amount(body.amount_inr))
+    return mutation(user,idempotency_key,"purchase",body.model_dump(),execute)
 @app.post("/users/{user}/sips")
 def new_sip(user:str,body:SIP,idempotency_key:str|None=Header(None)):
-    if not body.confirmed: fail(400,"Explicit confirmation required.")
-    return mutation(user,idempotency_key,"sip",body.model_dump(mode="json"),
-                    lambda c:create_sip(c,user,amount(body.amount_inr),body.cadence,body.start,body.anchor_day))
+    def execute(c):
+        if not body.confirmed: fail(400,"Explicit confirmation required.")
+        return create_sip(c,user,amount(body.amount_inr),body.cadence,body.start,body.anchor_day)
+    return mutation(user,idempotency_key,"sip",body.model_dump(mode="json"),execute)
 @app.post("/users/{user}/sips/{sid}/status")
 def sip_status(user:str,sid:str,body:Change,idempotency_key:str|None=Header(None)):
     return mutation(user,idempotency_key,"sip_status:"+sid,body.model_dump(),

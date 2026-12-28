@@ -146,3 +146,52 @@ def test_missing_key_and_ambiguous_amount(client):
     assert r.status_code==400
     assert chat(client,"Buy gold worth 500 or 1000 rupees","ambiguous").status_code==422
     assert client.get("/users/alice/ledger").json()==[]
+
+@pytest.mark.parametrize("msg", ["Buy gold worth -5000", "Buy gold worth 100000000000", "Buy 0.5 rupees of gold", "Buy gold worth - 5000"])
+def test_invalid_chat_amounts(client,msg):
+    assert chat(client,msg,"invalid_chat").status_code==422
+    assert client.get("/users/alice/ledger").json()==[]
+    assert any(e["event"]=="request_rejected" for e in client.get("/users/alice/audit").json())
+
+@pytest.mark.parametrize("message,kind", [
+    ("What is a gold SIP?", "education"),
+    ("Should I start a gold SIP of 500 monthly?", "education"),
+    ("Don't buy gold worth 500", "clarify"),
+    ("Start a SIP of 500 daily or monthly", "clarify"),
+])
+def test_nontransactional_and_ambiguous_requests(client,message,kind):
+    assert chat(client,message,"safe").json()["type"]==kind
+    assert client.get("/users/alice/ledger").json()==[]
+    assert client.get("/users/alice/sips").json()==[]
+
+
+def test_chat_sip_confirmation_and_pause(client):
+    plan=chat(client,"Start a SIP of Rs 500 in gold every month from the 31st","plan").json()
+    assert plan["details"]["anchor"]==31
+    assert client.get("/users/alice/sips").json()==[]
+    confirm_result=chat(client,"confirm "+plan["intent_id"],"approve_plan").json()
+    sid=confirm_result["result"]["sip_id"]
+    pause=chat(client,"Pause my SIP","pause_plan").json()
+    assert pause["details"]["sip_id"]==sid
+    assert chat(client,"confirm "+pause["intent_id"],"approve_pause").json()["result"]["status"]=="paused"
+    assert client.get("/users/alice/ledger").json()==[]
+
+
+def test_audit_records_exact_answer_and_rejection(client):
+    question=chat(client,"How much gold can I buy for 500 rupees?","quote").json()
+    assert post(client,"/purchases",{"amount_inr":"10","confirmed":False},"no_confirm").status_code==400
+    events=client.get("/users/alice/audit").json()
+    assert any(e["event"]=="response" and e["data"]["result"]==question for e in events)
+    assert any(e["event"]=="request_rejected" and e["data"]["key"]=="no_confirm" for e in events)
+
+
+def test_persistence_across_restarts(tmp_path,monkeypatch):
+    monkeypatch.setenv("DB_PATH",str(tmp_path/"restart.sqlite3"))
+    monkeypatch.setenv("DEMO_MODE","1")
+    monkeypatch.setenv("DEMO_PRICE_PAISE","650000")
+    monkeypatch.delenv("PRICE_UNAVAILABLE",raising=False)
+    with TestClient(app) as c:
+        original=order(c,"restart").json()
+    with TestClient(app) as c:
+        assert order(c,"restart").json()==original
+        assert len(c.get("/users/alice/ledger").json())==1
