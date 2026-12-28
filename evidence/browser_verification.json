@@ -198,6 +198,45 @@
       "mobile_composer_visible": true
     }
   },
-  "current_browser_run": "See latest GitHub Actions Chromium step; current local browser binary unavailable.",
+  "current_browser_run": {
+    "commit": "8268571410b3b201bb347a6a03aa21965dee51ee",
+    "ci_job": "https://github.com/susatwik/GoldFlow/actions/runs/52344095206/job/161894618522",
+    "functional": {
+      "result": "PASS",
+      "browser": "Chromium",
+      "manual_flow": [
+        "quote",
+        "confirm",
+        "same-key replay",
+        "create SIP",
+        "execute three installments",
+        "run retry",
+        "pause",
+        "resume",
+        "cancel",
+        "ledger filter",
+        "audit trace"
+      ],
+      "reconciliation_sample_anomalies": 3,
+      "full_demo_stages": 7,
+      "ledger_rows": 4,
+      "total_inr": "633.33",
+      "total_gold_grams": "0.0975",
+      "chart_checks": [
+        "empty state",
+        "four ledger-backed cumulative points",
+        "INR exact tooltip",
+        "gold exact tooltip"
+      ],
+      "reduced_motion": true,
+      "mobile_navigation": true,
+      "mobile_horizontal_overflow": false,
+      "voice_ui": "mocked recognition transcript-edit/send and permission denial",
+      "provider_ui": "local fallback against credential-free backend",
+      "failure_ui": "mocked HTTP 503, disabled send during request, retry recovered",
+      "page_errors": []
+    },
+    "responsive": "All 30 no-overflow checks completed; composer position check failed. Mobile CSS corrected in subsequent commit; final verification in latest CI."
+  },
   "microphone_hardware": "not verified"
 }
