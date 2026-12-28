@@ -1,0 +1,29 @@
+{
+  "input_records": 5,
+  "unique_valid_events": 4,
+  "anomaly_count": 3,
+  "anomalies": [
+    {
+      "type": "duplicate_event",
+      "user_id": "synthetic",
+      "event_id": "e2",
+      "index": 2
+    },
+    {
+      "type": "double_charge",
+      "user_id": "synthetic",
+      "operation_id": "op1",
+      "transaction_ids": [
+        "tx1",
+        "tx2"
+      ]
+    },
+    {
+      "type": "missing_confirmation",
+      "user_id": "synthetic",
+      "operation_id": "op2",
+      "transaction_id": "tx3"
+    }
+  ],
+  "simulation": true
+}

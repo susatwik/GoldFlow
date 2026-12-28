@@ -1,0 +1,9 @@
+{
+  "result": "PASS",
+  "rejected_below_minimum": "9.99",
+  "minimum_recorded": "10.00",
+  "minimum_gold_grams": "0.0015",
+  "fresh_demo_ledger": "633.33",
+  "fresh_demo_chart_bars": 4,
+  "mobile_composer_visible": true
+}
