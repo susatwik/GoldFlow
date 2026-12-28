@@ -4,7 +4,7 @@
 |---|---|---|
 | FastAPI with a small JSON API | Flask or a separate assistant service | Request validation and OpenAPI come with FastAPI. Splitting a local demo into services adds deployment friction. |
 | SQLite with WAL, immediate write transactions | PostgreSQL or an in-memory ledger | Persistence survives restarts and transactions serialize competing writers. SQLite limits write concurrency; PostgreSQL would be the next step for production. |
-| Advisory LLM, deterministic financial actions | Give the LLM direct purchase tools | A classifier error must not alter a balance or authorize an action. Unknown inputs fall back without a purchase. |
+| Advisory LLM, deterministic financial actions | Give the LLM direct purchase tools | A classifier error must not alter a balance or authorize an action. Known routes use local logic. Unknown wording may call Groq before acquiring the SQLite write lock; only two advisory labels are accepted, and failure is logged. |
 | Integer paise and 0.0001 g units | Float arithmetic | Rounding is explicit and testable. At ₹6,500/g, ₹10.08 rounds to 0.0016 g; truncation would produce 0.0015 g. |
 | Expiring confirmation intent | Treat a request containing “buy” as approval | A question or mistaken classification should not create a ledger row. A confirmation locks the quote and identifies the operation. |
 | Persist idempotency results with writes | Dedupe on text alone | A retry and an intentional second purchase may have identical text. A scoped key and fingerprint distinguish them; different data with the same key is rejected. |

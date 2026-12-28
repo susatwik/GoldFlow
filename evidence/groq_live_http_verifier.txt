@@ -1,0 +1,54 @@
+GoldFlow live HTTP demo | http://127.0.0.1:8000 | user=demo_f09946494f6b
+
+1. Boot / health
+{
+  "status": "ok",
+  "simulation": true
+}
+
+2. Gold information
+I'm not a financial advisor. Gold prices fluctuate; digital gold can have spreads, fees, custody and liquidity risks. Compare those risks with your goals and other products. No personalized recommendation or real payment is provided. I do not have live market data. I can calculate an illustrative quote if you give an INR amount.
+
+3. Explicit simulated quote
+INR 333.33 -> 0.0513 g @ INR 6500.00/g
+Intent: 44016959c89d444e839f1231e5334450
+Ledger before confirmation: 0
+
+4. One purchase + identical retry
+Ledger ID: 525288b8bc7244458cfd052c0ab0b0e6
+INR 333.33 | 0.0513 g | simulated=True
+Identical retry returned the same result; ledger contains one purchase.
+
+5. Daily SIP created
+SIP ID: dc8b0de64c794621855aed82e70823c2
+INR 100.00 daily | first due 2026-12-29 | active
+
+6. Three scheduled installments + retry
+2026-12-29 | INR 100.00 | 0.0154 g | 5749fd57d7b148f2a79e8d87547ab27e
+2026-12-30 | INR 100.00 | 0.0154 g | ce39c0da5efc439389d93279e4b212ec
+2026-12-31 | INR 100.00 | 0.0154 g | 4fc185ab74e0460a9e8da64436d74b84
+Scheduler retry: zero additional installments.
+
+7. User ledger
+purchase      INR  333.33 | 0.0513 g | 525288b8bc7244458cfd052c0ab0b0e6
+installment   INR  100.00 | 0.0154 g | 5749fd57d7b148f2a79e8d87547ab27e
+installment   INR  100.00 | 0.0154 g | ce39c0da5efc439389d93279e4b212ec
+installment   INR  100.00 | 0.0154 g | 4fc185ab74e0460a9e8da64436d74b84
+
+8. Trace this user through audit events
+  2 chat_input              Is gold a good investment right now?
+  6 chat_input              Buy gold worth 333.33 rupees
+  7 confirmation_requested  44016959c89d444e839f1231e5334450
+ 10 chat_input              confirm 44016959c89d444e839f1231e5334450
+ 11 ledger_committed        525288b8bc7244458cfd052c0ab0b0e6 | one-time
+ 12 confirmed               44016959c89d444e839f1231e5334450
+ 14 retry_replayed          chat / confirm
+ 16 sip_created             dc8b0de64c794621855aed82e70823c2
+ 19 ledger_committed        5749fd57d7b148f2a79e8d87547ab27e | 2026-12-29
+ 20 ledger_committed        ce39c0da5efc439389d93279e4b212ec | 2026-12-30
+ 21 ledger_committed        4fc185ab74e0460a9e8da64436d74b84 | 2026-12-31
+
+9. Pause the SIP
+dc8b0de64c794621855aed82e70823c2 | paused
+
+PASS: 1 purchase + 3 installments; retries created zero extra ledger rows. Audit IDs match ledger.

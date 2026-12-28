@@ -1,6 +1,6 @@
 # AI use
 
-ChatGPT/Codex assisted with architecture, backend and frontend implementation, tests, documentation, debugging and the original gold-coin illustration. Susatwik supplied the assignment and product visual references. Groq is an optional runtime classifier; a live provider call has not been verified.
+ChatGPT/Codex assisted with architecture, backend and frontend implementation, tests, documentation, debugging and the original gold-coin illustration. Susatwik supplied the assignment and product visual references. Groq is an optional runtime classifier. A live request returned HTTP 403; mocked contract and failure tests verify the integration but not successful live access.
 
 ## An observed correction
 

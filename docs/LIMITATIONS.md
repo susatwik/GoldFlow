@@ -1,8 +1,8 @@
 # Known limitations
 
 - All purchases are simulated. No live gold platform, authentication, KYC, payment-provider callbacks, regulated personalized recommendations or real funds. A production version needs authorized accounts, payment idempotency, verified webhooks, a durable outbox and reconciliation.
-- The fixed ₹6,500/g price is illustrative; dependency failure is injectable, not a live price-provider outage. The optional Groq classifier has not been exercised with live credentials. The core works without credentials.
-- SQLite serializes writers. A higher-load implementation should isolate provider calls from the write transaction, move to PostgreSQL and use a durable scheduler.
+- The fixed ₹6,500/g price is illustrative; dependency failure is injectable, not a live price-provider outage. A live Groq request returned HTTP 403; a successful authenticated response remains unverified. The provider contract and failure handling are tested using mocked responses. The core works without credentials.
+- SQLite serializes writers. Groq calls run before the write transaction; concurrent retries may make redundant classifier calls but commit only one response. At higher load, use PostgreSQL, a durable scheduler and provider request coordination.
 - Audit is for synthetic identifiers. Basic redaction is not sufficient for real PII. Read APIs are not authenticated.
 - Browser checks used Chromium; other browsers, accessibility certification, and production load remain unverified. Docker configuration is supplied but no local Docker engine was available.
 - Voice and a second specialist capability were not implemented. The reconciliation bonus is implemented and tested.
