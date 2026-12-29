@@ -8,7 +8,7 @@ with sync_playwright() as p:
     opts = {"headless": True}
     if os.getenv("CHROMIUM_EXECUTABLE"):
         opts.update(executable_path=os.environ["CHROMIUM_EXECUTABLE"],
-                    args=["--no-sandbox", "--disable-dev-shm-usage", "--no-zygote", "--single-process"])
+                    args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
     browser = p.chromium.launch(**opts)
     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page.goto(BASE, wait_until="networkidle")

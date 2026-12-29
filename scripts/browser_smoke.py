@@ -11,7 +11,7 @@ OUT.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
     options={'headless':True}
     if os.getenv('CHROMIUM_EXECUTABLE'):
-        options.update(executable_path=os.environ['CHROMIUM_EXECUTABLE'],args=['--no-sandbox','--disable-dev-shm-usage','--no-zygote','--single-process'])
+        options.update(executable_path=os.environ['CHROMIUM_EXECUTABLE'],args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
     browser=p.chromium.launch(**options)
     page=browser.new_page(viewport={'width':1440,'height':1000},device_scale_factor=1)
     # Hardware-independent Web Speech contract: real transcript UI, mocked browser service.

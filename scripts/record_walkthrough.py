@@ -37,7 +37,7 @@ with sync_playwright() as p:
     options={"headless":True}
     if os.getenv("CHROMIUM_EXECUTABLE"):
         options.update(executable_path=os.environ["CHROMIUM_EXECUTABLE"],
-                       args=["--no-sandbox","--disable-dev-shm-usage"])
+                       args=["--no-sandbox","--disable-dev-shm-usage","--disable-gpu"])
     browser=p.chromium.launch(**options)
     context=browser.new_context(viewport={"width":1440,"height":960},
                                 record_video_dir=str(OUT),record_video_size={"width":1440,"height":960})
