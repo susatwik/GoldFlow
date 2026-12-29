@@ -1,6 +1,6 @@
 # Walkthrough (4 min 40 sec target)
 
-Configure a valid Groq key off-camera if available (README). Never display the key or .env. Start a new synthetic user in the dashboard and keep the terminal visible. The assignment asks for a personal screen recording of the live application, not an edited preview.
+Configure a valid Groq key off-camera if available (README). Never display the key or .env. Start a new synthetic user in the dashboard and keep the terminal visible. The assignment asks for a walkthrough of the live application. The main-branch CI creates a captioned automated recording; use it for rehearsal or record your own narration over a live demonstration. The recorded CI environment uses the local fallback, not a mocked Groq success.
 
 | Time | Demonstration |
 |---|---|
@@ -10,7 +10,7 @@ Configure a valid Groq key off-camera if available (README). Never display the k
 | 1:45–2:45 | Create a ₹100 daily SIP starting tomorrow; confirm. Select the next three daily due dates and run installments. Repeat the scheduler request and show zero extra rows. |
 | 2:45–3:25 | Open Overview (switch INR/gold chart units) to show ₹633.33, 0.0975 g and 4 rows. Open Audit trail and expand `llm_fallback`, `confirmation_requested`, `ledger_committed`, and `retry_replayed` for the same user. |
 | 3:25–4:05 | Run reconciliation on the sample in Verification lab (3 anomalies detected). Optionally click the Assistant microphone icon, speak a command in English/Hinglish, review the editable preview transcript, and send it through the shared `/chat` route. |
-| 4:05–4:45 | In the terminal, run `python -m pytest -q` (114 passing) and `python verify.py --compact`. Briefly mention the `ROUND_HALF_UP` → `ROUND_FLOOR` mutation check failing 4 tests. |
+| 4:05–4:45 | In the terminal, run `python -m pytest -q` (116 passing) and `python verify.py --compact`. Briefly mention the `ROUND_HALF_UP` → `ROUND_FLOOR` mutation check failing 4 tests. |
 | 4:45–5:00 | Summarize key decisions (Decimal paise/units, advisory LLM, idempotency, SQLite write serialization) and honest limitations (no live payments, Docker/browser caveats). |
 
 ## Command list

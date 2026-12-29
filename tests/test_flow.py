@@ -336,3 +336,25 @@ def test_optional_user_capability_guards_reads_and_writes(client,monkeypatch):
     assert client.post("/users/bob/purchases",json={"amount_inr":"10","confirmed":True},headers=alice).status_code==401
     assert len(client.get("/users/alice/ledger",headers=alice).json())==1
     assert client.get("/users/bob/ledger",headers={"X-GoldFlow-User-Token":token("bob")}).json()==[]
+
+def test_paused_identical_sip_cannot_create_parallel_charges(client):
+    start=today()+timedelta(days=1)
+    body={"amount_inr":"100","cadence":"daily","start":str(start),"confirmed":True}
+    plan=post(client,"/sips",body,"create-p").json()
+    sid=plan["sip_id"]
+    assert post(client,f"/sips/{sid}/status",{"action":"pause","confirmed":True},"pause-p").status_code==200
+    assert post(client,"/sips",body,"duplicate-p").status_code==409
+    assert len(client.get("/users/alice/sips").json())==1
+    assert post(client,f"/sips/{sid}/status",{"action":"resume","confirmed":True},"resume-p").status_code==200
+    result=post(client,"/demo/run-due",{"as_of":str(start)},"due-p").json()
+    assert len(result["installments"])==1
+    assert len(client.get("/users/alice/ledger").json())==1
+
+def test_negated_purchase_and_non_groq_credential_redaction(client):
+    from app import redact
+    assert chat(client,"I don't want to buy gold worth 500 rupees","negative").json()["type"]=="clarify"
+    secret="ghp_"+"a1"*20
+    assert secret not in redact(secret)
+    assert chat(client,"gold "+secret,"redaction").status_code==200
+    assert secret not in client.get("/users/alice/audit").text
+    assert not client.get("/users/alice/ledger").json()

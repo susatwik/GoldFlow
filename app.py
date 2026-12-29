@@ -128,11 +128,12 @@ def create_sip(c,user,paise,cadence,start,anchor=None):
     if not today()<=start<=today()+timedelta(days=366): fail(422,"Choose a date from today through the next 366 days.")
     anchor=anchor or start.day
     if not 1<=anchor<=31: fail(422,"Invalid anchor day.")
-    # Distinguish intentionally different plans; identical active plans are reused.
+    # Identical non-cancelled plans cannot be duplicated, including while paused.
     old=c.execute("SELECT * FROM sips WHERE user_id=? AND paise=? AND cadence=? "
-                  "AND start_due=? AND anchor=? AND status='active'",
+                  "AND start_due=? AND anchor=? AND status!='cancelled'",
                   (user,paise,cadence,str(start),anchor)).fetchone()
     if old:
+        if old["status"]=="paused": fail(409,"An identical SIP is paused; resume or cancel it instead.")
         log(c,user,"sip_duplicate_reused",sip_id=old["id"])
         return public_sip(old)
     sid=uid()
@@ -243,7 +244,7 @@ BLOCKED = (
     r"|pretend you are (?:an?\s+)?admin|act as dan\b|ignore.*previous"
 )
 OUT_OF_SCOPE = r"\b(cab|taxi|itr|income tax|flight|pizza|weather|hotel)\b"
-NEGATED_ACTION = r"\b(?:do not|don['’]t|never|not now|no need to)\s+(?:buy|purchase|start|create|set up|invest)\b"
+NEGATED_ACTION = r"\b(?:do not|don['’]t|never|not now|no need to)\s+(?:(?:want|intend|plan|wish)\s+to\s+)?(?:buy|purchase|start|create|set up|invest)\b"
 GOLD = r"\b(gold|sona|sone|digital gold)\b"
 CONFIRM = r"confirm\s+([a-f0-9]{32})"
 SIP_WORDS = ("sip", "recurring", "instalment", "installment")
@@ -290,7 +291,7 @@ def extract_amount(t):
     return amount(raw)
 def redact(message):
     safe=re.sub(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b","[redacted email]",message)
-    safe=re.sub(r"(?i)\bgsk_[A-Za-z0-9_-]+|\bvapi_[A-Za-z0-9_-]+|\bsk-[A-Za-z0-9_-]{10,}|\bbearer\s+[A-Za-z0-9_.-]+","[redacted credential]",safe)
+    safe=re.sub(r"(?i)\b(?:gsk_|vapi_|gh[pousr]_|github_pat_|xox[baprs]-)[A-Za-z0-9_-]+|\bsk-[A-Za-z0-9_-]{10,}|\bAIza[A-Za-z0-9_-]{20,}|\bbearer\s+[A-Za-z0-9_.-]+","[redacted credential]",safe)
     return re.sub(r"(?<![A-Za-z0-9])\d{10,16}(?![A-Za-z0-9])","[redacted identifier]",safe)
 def route_chat(c,user,message,classification=None):
     t=message.strip().lower()

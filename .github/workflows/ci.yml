@@ -37,6 +37,17 @@ jobs:
           python -m playwright install --with-deps chromium
           python scripts/browser_smoke.py
           python scripts/responsive_smoke.py
+      - name: Record live technical walkthrough
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python scripts/record_walkthrough.py
+      - name: Upload walkthrough
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v5
+        with:
+          name: GoldFlow-Walkthrough
+          path: browser-evidence/walkthrough/GoldFlow_Walkthrough.*
+          if-no-files-found: error
+          retention-days: 30
       - name: Shutdown and remove sandbox volumes
         if: always()
         run: docker compose down --volumes --remove-orphans

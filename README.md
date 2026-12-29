@@ -33,7 +33,7 @@ The verifier opens a fresh synthetic account, asks a question, requests a quote,
 
 The dashboard's **Verification lab → Run full demo** performs the same scenario without the CLI. **Analyze sample** detects duplicate records, two actual charges for one operation, and a charge missing confirmation.
 
-For the manual walkthrough, see [Demo steps](docs/DEMO.md).
+For the manual walkthrough, see [Demo steps](docs/DEMO.md). The main-branch CI also produces an actual captioned browser screen capture as an downloadable **GoldFlow-Walkthrough** artifact. It uses real API interactions and test output, but does not substitute for your own explanation during an interview. No API credentials are configured in CI.
 
 ## Design
 
@@ -42,7 +42,7 @@ For the manual walkthrough, see [Demo steps](docs/DEMO.md).
 - **Voice input (optional bonus)**: the Assistant page adds browser Web Speech API microphone input (`en-IN` and `hi-IN`) with an editable transcript preview before sending, plus an optional read-aloud toggle (`speechSynthesis`). Transcripts route through the same `/users/{user}/chat` endpoint and explicit confirmation flow; no API key is needed or exposed in frontend code. Text input remains the fallback when voice is unsupported or denied.
 - **Precision**: INR stored as integer paise; gold as integer units of 0.0001 g. Decimal ROUND_HALF_UP at conversion, fixed-format strings at API boundaries. ₹10 is the sandbox minimum; ₹100,000 is its maximum. A ₹10 SIP minimum is a sandbox assumption.
 - **Confirmation and retries**: chat order proposals expire after 15 minutes. Each mutation has a user-scoped idempotency key and request fingerprint. Confirmation and its ledger effect commit together. A retry returns the saved result; a new operation requires a new key.
-- **Scheduling**: dates are evaluated in IST. Daily, weekly and monthly cadences; month-end anchors are preserved. A worker checks due plans every 30 seconds. The demo-only endpoint advances the evaluation horizon. Unique SIP ID + due date prevents duplicate installments.
+- **Scheduling**: dates are evaluated in IST. Daily, weekly and monthly cadences; month-end anchors are preserved. A worker checks due plans every 30 seconds. The demo-only endpoint advances the evaluation horizon. Unique SIP ID + due date prevents duplicate installments. An identical paused plan must be resumed or cancelled instead of creating a parallel schedule.
 - **Dependency failure**: unavailable prices fail closed and roll back the mutation. A changed quote requires fresh confirmation. SIPs use the price at execution.
 - **Traceability**: every successful mutation records input classification, confirmation, correlated IDs and result in a per-user ordered audit log. Rejected requests and retries are logged. The chart shows cumulative recorded contributions, not a forecast.
 
@@ -105,12 +105,12 @@ Do not show the key, environment variables or .env file in a recording. Use a fr
 
 ## Verification evidence
 
-- [Final regression suite](evidence/pytest.txt): 114 passing, no failures, skips or warnings.
+- [Final regression suite](evidence/pytest.txt): 116 passing, no failures, skips or warnings.
 - [HTTP reference flow](evidence/http_verifier.txt): ₹633.33, 0.0975 g, four ledger rows; no duplicate charges; audit IDs match.
 - [Live Groq multilingual trace](evidence/groq_authenticated_live.txt): three real authenticated English/Hindi/Hinglish requests, each one attempt; repeat keys return stored results, no financial effects.
 - [Dependency audit](evidence/dependency_audit.txt): security-patched compatible pins; no known vulnerabilities in the fresh resolved environment at audit time. Starlette's test client now uses httpx2, removing the previous deprecation warning.
 - [Rounding mutation](evidence/rounding_mutation_check.txt): intentional truncation caused four failures; correct rounding restored.
-- [Docker execution log](evidence/docker_verification.txt): CI built and started the image, ran 114 container tests and the reference verifier, checked restart health and removed its volume/network.
+- [Docker execution log](evidence/docker_verification.txt): CI built and started the image, ran 114 container tests (prior run) and the reference verifier, checked restart health and removed its volume/network.
 - [Browser evidence](evidence/browser_verification.json) and [CI](https://github.com/susatwik/GoldFlow/actions): previous full Chromium run, current workflow runs Docker Compose build/start, health, tests, verifier, restart, browser and cleanup. See latest CI logs for the actual outcome.
 - [Reconciliation sample](evidence/reconciliation_output.json) and [Groq edge/model discovery](evidence/groq_edge_probe.txt).
 
