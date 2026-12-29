@@ -1,6 +1,6 @@
 # GoldFlow
 
-A Python sandbox for conversational digital gold purchases and recurring gold SIPs. The assistant can explain gold, calculate a quote, request confirmation, and record a simulated transaction. The web dashboard reads the same ledger and audit stream as the API.
+An independent assessment prototype for the Kuber.AI digital-gold journey, built as GoldFlow. This is not Simplify Money’s official application. The assistant can explain gold, calculate a quote, request confirmation, and record a simulated transaction. The web dashboard reads the same ledger and audit stream as the API.
 
 **No real funds, payment gateway, KYC, or live market quotes.** Use synthetic user IDs only.
 
@@ -105,11 +105,12 @@ Do not show the key, environment variables or .env file in a recording. Use a fr
 
 ## Verification evidence
 
-- [Final regression suite](evidence/pytest.txt): 116 passing, no failures, skips or warnings.
+- [Final regression suite](evidence/pytest.txt): 130 passing, no failures, skips or warnings.
+- [Independent reviewer probes](evidence/reviewer_probes.txt): 10 new messages, 3 new call sequences and 1 invalid-anchor regression; all passed after fixing compact INR parsing and negated SIP controls. These are local probes, not the recruiter’s private tests.
 - [HTTP reference flow](evidence/http_verifier.txt): ₹633.33, 0.0975 g, four ledger rows; no duplicate charges; audit IDs match.
 - [Live Groq multilingual trace](evidence/groq_authenticated_live.txt): three real authenticated English/Hindi/Hinglish requests, each one attempt; repeat keys return stored results, no financial effects.
 - [Dependency audit](evidence/dependency_audit.txt): security-patched compatible pins; no known vulnerabilities in the fresh resolved environment at audit time. Starlette's test client now uses httpx2, removing the previous deprecation warning.
-- [Rounding mutation](evidence/rounding_mutation_check.txt): intentional truncation caused four failures; correct rounding restored.
+- [Rounding mutation](evidence/rounding_mutation_check.txt): intentional truncation caused six failures; correct rounding restored.
 - [Docker execution log](evidence/docker_verification.txt): CI built and started the image, ran 114 container tests (prior run) and the reference verifier, checked restart health and removed its volume/network.
 - [Browser evidence](evidence/browser_verification.json) and [CI](https://github.com/susatwik/GoldFlow/actions): previous full Chromium run, current workflow runs Docker Compose build/start, health, tests, verifier, restart, browser and cleanup. See latest CI logs for the actual outcome.
 - [Reconciliation sample](evidence/reconciliation_output.json) and [Groq edge/model discovery](evidence/groq_edge_probe.txt).

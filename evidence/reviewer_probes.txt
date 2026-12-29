@@ -1,0 +1,13 @@
+Independent reviewer-style regression (not the recruiter's private test set).
+Pre-fix 10 messages + 3 sequences: 10 passed, 3 failed.
+Failures: compact INR750.25 purchase; compact INR500 monthly SIP;
+negated SIP cancellation. No ledger mutation happened before confirmation.
+Corrections: normalize compact currency prefixes; treat negated SIP controls
+as clarification; reject invalid monthly anchors rather than defaulting to today.
+Post-fix: all 10 new messages and 3 multi-call sequences passed;
+one additional invalid-anchor regression passed. New suite: 14 passed.
+Full local suite: 130 passed, 0 failed, 0 skipped.
+Sequence assertions include cross-user confirmation rejection, key conflict,
+exact purchase quantity, Jan 31 -> Feb 28 -> Mar 31, due-date replay,
+audit/ledger correlation, ambiguous multiple-SIP control, pause/recreate
+conflict, cancellation, and one expected remaining installment.

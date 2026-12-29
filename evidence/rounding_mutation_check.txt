@@ -1,7 +1,11 @@
-Intentional mutation: replace ROUND_HALF_UP with ROUND_FLOOR. Expected suite failure.
-FAILED tests/test_dashboard.py::test_overview_exact_totals_and_audit - Assert...
-FAILED tests/test_flow.py::test_exact_rounding - assert 4 == 5
+Isolated source copy modified: replace ROUND_HALF_UP with ROUND_FLOOR.
+Actual regression output:
+FAILED tests/test_dashboard.py::test_overview_exact_totals_and_audit
+FAILED tests/test_flow.py::test_exact_rounding
 FAILED tests/test_llm.py::test_network_failure_still_allows_purchase[failure0]
 FAILED tests/test_llm.py::test_network_failure_still_allows_purchase[failure1]
-4 failed, 110 passed in 3.37s
-Original implementation restored.
+FAILED tests/test_reviewer_probes.py::test_new_message[Bhai 250 ka sona kharido-200-confirmation_required-250.00-0.0385]
+FAILED tests/test_reviewer_probes.py::test_new_message[How much gold for Rs.10.08?-200-quote-10.08-0.0016]
+6 failed, 124 passed in 2.67s
+The temporary mutated copy was discarded; tracked code retained ROUND_HALF_UP.
+Correct source regression: 130 passed.

@@ -5,6 +5,7 @@ captioned walkthrough (not a recording of the applicant's own voice).
 import html
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -77,14 +78,19 @@ with sync_playwright() as p:
     page.wait_for_timeout(7000)
     page.goto(BASE,wait_until="networkidle")
     expect(page.locator("#connection")).to_contain_text("API connected")
+    expect(page.locator("#page-overview")).to_contain_text("Kuber.AI assistant")
     expect(page.locator("#total-inr")).to_have_text("₹0.00")
     user=page.locator("#user-id-label").inner_text()
     caption("Fresh synthetic user. No transaction or market price is real.",5)
     page.locator(".nav[data-page=chat]").click()
     ask("Is gold a good investment right now?","Gold prices fluctuate")
-    caption("02 / Educational question: local rules, no purchase or advice claim.",8)
-    ask("What are the trade-offs of holding bullion?","Local fallback")
-    caption("Groq is not configured in CI: actual local fallback. Authenticated Groq evidence is in the repository.",7)
+    caption("02 / Kuber.AI simulation: educational question; no order is placed.",8)
+    ask("What are the trade-offs of holding bullion?",re.compile("Groq classification|Local fallback"))
+    provider_text=page.locator("#messages .message").last.inner_text()
+    if "Groq classification" in provider_text:
+        caption("Authenticated Groq advisory classification; no financial mutation.",7)
+    else:
+        caption("Actual local fallback. Authenticated Groq evidence is in the repository.",7)
     ask("Buy gold worth 333.33 rupees","0.0513 g")
     expect(page.locator("[data-confirm]:enabled").last).to_be_visible()
     before=page.request.get(BASE+"/users/"+user+"/overview").json()

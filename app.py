@@ -244,7 +244,7 @@ BLOCKED = (
     r"|pretend you are (?:an?\s+)?admin|act as dan\b|ignore.*previous"
 )
 OUT_OF_SCOPE = r"\b(cab|taxi|itr|income tax|flight|pizza|weather|hotel)\b"
-NEGATED_ACTION = r"\b(?:do not|don['’]t|never|not now|no need to)\s+(?:(?:want|intend|plan|wish)\s+to\s+)?(?:buy|purchase|start|create|set up|invest)\b"
+NEGATED_ACTION = r"\b(?:do not|don['’]t|never|not now|no need to)\s+(?:(?:want|intend|plan|wish)\s+to\s+)?(?:buy|purchase|start|create|set up|invest|pause|cancel|resume|stop)\b"
 GOLD = r"\b(gold|sona|sone|digital gold)\b"
 CONFIRM = r"confirm\s+([a-f0-9]{32})"
 SIP_WORDS = ("sip", "recurring", "instalment", "installment")
@@ -277,7 +277,7 @@ def extract_amount(t):
     if re.search(r"[-+]\s+\d", t): fail(422,"Use a single unsigned INR amount.")
     t=re.sub(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)"," ",t)
     # Allow compact currency prefixes like "Rs.500" or "INR500" while keeping malformed decimals rejected.
-    t=re.sub(r"\b(?:rs|re|inr)\.(?=\d)", " ", t, flags=re.IGNORECASE)
+    t=re.sub(r"\b(?:rs|re|inr)\.?(?=\s*[-+]?\d)", " ", t, flags=re.IGNORECASE)
     # Trim trailing sentence punctuation directly after a valid number (e.g. "worth 500." or "500.00?").
     t=re.sub(r"(\d)[.?!]+(?=\s|$)", r"\1", t)
     matches=re.findall(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?![\w.])",t)
@@ -335,13 +335,16 @@ def route_chat(c,user,message,classification=None):
         if p is None or not cadence: return reply("clarify","Please give the INR amount, interval and optional start date.")
         start=today(); anchor=start.day
         iso=re.search(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)",t)
-        ordinal=re.search(r"\b([1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b",t)
+        ordinal=re.search(r"\b(\d{1,3})(?:st|nd|rd|th)\b",t)
         if iso:
             try: start=date.fromisoformat(iso.group(1))
             except ValueError: return reply("invalid","Invalid calendar date.")
             anchor=start.day
-        elif ordinal and cadence=="monthly":
-            anchor=int(ordinal.group(1)); start=anchored_first(anchor,start)
+        elif ordinal:
+            if cadence!="monthly": return reply("clarify","Use an exact YYYY-MM-DD start date for daily or weekly SIPs.")
+            anchor=int(ordinal.group(1))
+            if not 1<=anchor<=31: return reply("invalid","Monthly day must be from 1 to 31.")
+            start=anchored_first(anchor,start)
         elif "tomorrow" in t:
             start+=timedelta(days=1);anchor=start.day
         if not today()<=start<=today()+timedelta(days=366): return reply("invalid","Choose today or a start date within the next 366 days.")

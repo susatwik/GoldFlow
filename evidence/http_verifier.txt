@@ -1,4 +1,4 @@
-GoldFlow live HTTP demo | http://127.0.0.1:8000 | user=demo_1e7798709a5e
+GoldFlow live HTTP demo | http://127.0.0.1:8765 | user=demo_9ca67e03f822
 
 1. Boot / health
 {
@@ -11,44 +11,44 @@ I'm not a financial advisor. Gold prices fluctuate; digital gold can have spread
 
 3. Explicit simulated quote
 INR 333.33 -> 0.0513 g @ INR 6500.00/g
-Intent: ca31c4fe40c944079a58f674472e8763
+Intent: daa018b78905432bb8a72e3f45ef4fda
 Ledger before confirmation: 0
 
 4. One purchase + identical retry
-Ledger ID: b5573369a23c448ab007a7f837977a08
+Ledger ID: 4188498cf0f0415093d4234382f3cd71
 INR 333.33 | 0.0513 g | simulated=True
 Identical retry returned the same result; ledger contains one purchase.
 
 5. Daily SIP created
-SIP ID: 523a843636bc41f3baa70055e55925ee
-INR 100.00 daily | first due 2026-12-29 | active
+SIP ID: 45c2152f2fd041319b4ba17702a2c2b2
+INR 100.00 daily | first due 2026-12-30 | active
 
 6. Three scheduled installments + retry
-2026-12-29 | INR 100.00 | 0.0154 g | 567703a9e35d4763a421f198b2d96608
-2026-12-30 | INR 100.00 | 0.0154 g | 88b8d5adf0e54fccadc856963a7af99c
-2026-12-31 | INR 100.00 | 0.0154 g | 16272bf4c73f47a38f008d400c8f241d
+2026-12-30 | INR 100.00 | 0.0154 g | cefcfe82593d4c799c8ee2c4b6533380
+2026-12-31 | INR 100.00 | 0.0154 g | 6f883f4328f34ff6b0950ef987f8e4dd
+2027-01-01 | INR 100.00 | 0.0154 g | adc177de9d70443dad3e06668d23a1ea
 Scheduler retry: zero additional installments.
 
 7. User ledger
-purchase      INR  333.33 | 0.0513 g | b5573369a23c448ab007a7f837977a08
-installment   INR  100.00 | 0.0154 g | 567703a9e35d4763a421f198b2d96608
-installment   INR  100.00 | 0.0154 g | 88b8d5adf0e54fccadc856963a7af99c
-installment   INR  100.00 | 0.0154 g | 16272bf4c73f47a38f008d400c8f241d
+purchase      INR  333.33 | 0.0513 g | 4188498cf0f0415093d4234382f3cd71
+installment   INR  100.00 | 0.0154 g | cefcfe82593d4c799c8ee2c4b6533380
+installment   INR  100.00 | 0.0154 g | 6f883f4328f34ff6b0950ef987f8e4dd
+installment   INR  100.00 | 0.0154 g | adc177de9d70443dad3e06668d23a1ea
 
 8. Trace this user through audit events
- 20 chat_input              Is gold a good investment right now?
- 24 chat_input              Buy gold worth 333.33 rupees
- 25 confirmation_requested  ca31c4fe40c944079a58f674472e8763
- 28 chat_input              confirm ca31c4fe40c944079a58f674472e8763
- 29 ledger_committed        b5573369a23c448ab007a7f837977a08 | one-time
- 30 confirmed               ca31c4fe40c944079a58f674472e8763
- 32 retry_replayed          chat / confirm
- 34 sip_created             523a843636bc41f3baa70055e55925ee
- 37 ledger_committed        567703a9e35d4763a421f198b2d96608 | 2026-12-29
- 38 ledger_committed        88b8d5adf0e54fccadc856963a7af99c | 2026-12-30
- 39 ledger_committed        16272bf4c73f47a38f008d400c8f241d | 2026-12-31
+  2 chat_input              Is gold a good investment right now?
+  6 chat_input              Buy gold worth 333.33 rupees
+  7 confirmation_requested  daa018b78905432bb8a72e3f45ef4fda
+ 10 chat_input              confirm daa018b78905432bb8a72e3f45ef4fda
+ 11 ledger_committed        4188498cf0f0415093d4234382f3cd71 | one-time
+ 12 confirmed               daa018b78905432bb8a72e3f45ef4fda
+ 14 retry_replayed          chat / confirm
+ 16 sip_created             45c2152f2fd041319b4ba17702a2c2b2
+ 19 ledger_committed        cefcfe82593d4c799c8ee2c4b6533380 | 2026-12-30
+ 20 ledger_committed        6f883f4328f34ff6b0950ef987f8e4dd | 2026-12-31
+ 21 ledger_committed        adc177de9d70443dad3e06668d23a1ea | 2027-01-01
 
 9. Pause the SIP
-523a843636bc41f3baa70055e55925ee | paused
+45c2152f2fd041319b4ba17702a2c2b2 | paused
 
 PASS: 1 purchase + 3 installments; INR 633.33 / 0.0975 g; retries created zero extra ledger rows. Audit IDs match ledger.

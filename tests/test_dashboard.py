@@ -93,6 +93,7 @@ def test_future_sip_rejected_early(client):
 def test_voice_ui_uses_shared_chat_and_exposes_no_secrets(client):
     html=client.get('/').text
     js=client.get('/static/app.js').text
+    assert 'Kuber.AI assistant' in html and 'Kuber.AI · demo' in js
     assert 'id="mic-btn"' in html and 'id="voice-preview"' in html and 'id="voice-send"' in html
     assert 'gsk_' not in html+js and 'vapi_' not in html+js
     status=client.get('/dashboard/status').json()
