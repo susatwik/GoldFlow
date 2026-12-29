@@ -41,6 +41,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch(**options)
     context=browser.new_context(viewport={"width":1440,"height":960},
                                 record_video_dir=str(OUT),record_video_size={"width":1440,"height":960})
+    started=time.monotonic()
     page=context.new_page()
     page.on("pageerror",lambda error: print("Browser error:",error))
     def terminal(title, text):
@@ -157,7 +158,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(7000)
     video=page.video
     context.close()
-    path=video.path()
+    path=Path(video.path())
+    elapsed=time.monotonic()-started
+    assert elapsed<300, "Screen capture exceeded five minutes"
     browser.close()
 
 if shutil.which("ffmpeg"):
@@ -168,8 +171,12 @@ if shutil.which("ffmpeg"):
 else:
     VIDEO=OUT/"GoldFlow_Walkthrough.webm"
     path.replace(VIDEO)
+assert VIDEO.is_file() and VIDEO.stat().st_size>10000, "Missing or empty screen capture"
 if shutil.which("ffprobe"):
     duration=float(command("ffprobe","-v","error","-show_entries","format=duration",
                "-of","default=noprint_wrappers=1:nokey=1",str(VIDEO)).strip())
     assert duration<300, "Walkthrough exceeds the assignment time limit"
     print(f"Recording verified: {VIDEO.name}, {duration:.1f}s, {VIDEO.stat().st_size} bytes")
+
+else:
+    print(f"Recording saved: {VIDEO.name}, capture elapsed {elapsed:.1f}s (upper bound), {VIDEO.stat().st_size} bytes")
