@@ -34,7 +34,11 @@ def health():
     raise RuntimeError("Server did not become healthy")
 
 with sync_playwright() as p:
-    browser=p.chromium.launch(headless=True)
+    options={"headless":True}
+    if os.getenv("CHROMIUM_EXECUTABLE"):
+        options.update(executable_path=os.environ["CHROMIUM_EXECUTABLE"],
+                       args=["--no-sandbox","--disable-dev-shm-usage"])
+    browser=p.chromium.launch(**options)
     context=browser.new_context(viewport={"width":1440,"height":960},
                                 record_video_dir=str(OUT),record_video_size={"width":1440,"height":960})
     page=context.new_page()

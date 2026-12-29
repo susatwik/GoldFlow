@@ -31,13 +31,24 @@ jobs:
             sleep 1
           done
           curl --fail --silent http://127.0.0.1:8000/health
-      - name: Chromium dashboard and responsive checks
+      - name: Prepare browser
+        timeout-minutes: 4
         run: |
           python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps chromium
+          if command -v google-chrome >/dev/null; then
+            echo "CHROMIUM_EXECUTABLE=$(command -v google-chrome)" >> "$GITHUB_ENV"
+            google-chrome --version
+            python -m playwright install ffmpeg
+          else
+            python -m playwright install chromium
+          fi
+      - name: Chromium dashboard and responsive checks
+        timeout-minutes: 3
+        run: |
           python scripts/browser_smoke.py
           python scripts/responsive_smoke.py
       - name: Record live technical walkthrough
+        timeout-minutes: 6
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: python scripts/record_walkthrough.py
       - name: Upload walkthrough
